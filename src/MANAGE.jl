@@ -26,7 +26,7 @@ include("eq_macro.jl")
 include("results.jl")
 include("dynamics.jl")
 
-export read_bridge, aggregate_sam, model_sets, ModelSets, SAM, Bridge, BridgeTable,
+export read_bridge, aggregate_sam, clean_sam!, model_sets, ModelSets, SAM, Bridge, BridgeTable,
        pnest_spec, knest_spec, fmnest_spec, top_bundles, defpar, actpar, compar,
        calibrate, Calib, Tree, build_tree, calibrate_cde, cde_elasticities,
        MModel, Closure, build_model, apply_closure!, solve!, residuals, max_residual, check_square, warmstart!, V, level, setfix!,

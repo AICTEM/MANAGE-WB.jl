@@ -28,7 +28,7 @@ recv(s::SAM, r::AbstractString, cols) = sum(s[r, c] for c in cols; init = 0.0)
 Aggregate the proto SAM (`SAM0`, accounts suffixed `_0`) to model accounts with the `mapis` map,
 multiply by `scale`, and check that the result is balanced.
 """
-function aggregate_sam(b::Bridge; scale::Float64 = defpar(b, "inscale", 1.0))
+function aggregate_sam(b::Bridge; scale::Float64 = defpar(b, "inscale", 1.0), cutoff::Real = 1e-8)
     t = b.pars["sam0"]
     map0 = Dict{String, String}(p for p in b.maps["mapis"])
     labels = String[]
@@ -51,7 +51,29 @@ function aggregate_sam(b::Bridge; scale::Float64 = defpar(b, "inscale", 1.0))
     imb = maximum(abs.(vec(sum(M, dims = 2)) .- vec(sum(M, dims = 1))))
     tot = maximum(abs.(vec(sum(M, dims = 2))))
     imb / tot > 1e-6 && @warn "aggregated SAM is not balanced: max |row-col| = $imb (max account total $tot)"
+    cutoff > 0 && clean_sam!(s; cutoff)
     return s
+end
+
+"""
+    clean_sam!(s::SAM; cutoff = 1e-8)
+
+Zero every cell smaller than `cutoff` times the smaller of its row and column totals: placeholder
+flows such as 1e-9 make the corresponding prices numerically undetermined. No rebalancing is done;
+the imbalance introduced is below `cutoff` relative to the account totals. Returns the number of
+cells removed.
+"""
+function clean_sam!(s::SAM; cutoff::Real = 1e-8)
+    M = s.M; n = size(M, 1)
+    rs = vec(sum(M, dims = 2)); cs = vec(sum(M, dims = 1))
+    k = 0
+    for i in 1:n, j in 1:n
+        v = M[i, j]
+        if v != 0 && abs(v) < cutoff * min(abs(rs[i]), abs(cs[j]))     # negligible for both accounts
+            M[i, j] = 0.0; k += 1
+        end
+    end
+    return k
 end
 
 "Accounts whose total flow exceeds `tol` times the largest account total."

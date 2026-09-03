@@ -247,7 +247,7 @@ function calibrate(b::Bridge; sam::SAM = aggregate_sam(b), S::ModelSets = model_
         end
         # CET shares (pd = pe = ps = 1)
         if C.xs0[i] > 0
-            (C.xe0[i] == 0 || C.xd0[i] == 0) && (C.omegax[i] = Inf)
+            (C.xe0[i] == 0 || C.xd0[i] == 0) && (C.omegax[i] = Inf)      # one-sided supply: law of one price
             C.gd[i] = C.xd0[i] / C.xs0[i]; C.ge[i] = C.xe0[i] / C.xs0[i]
         end
         # consistency check of the commodity account: uses = supplies

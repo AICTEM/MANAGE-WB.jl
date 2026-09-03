@@ -243,8 +243,8 @@ savings negative for DZA); `debt` account: `g→debt` new borrowing, `debt→g` 
 - [x] Phase 3 — Static model: 10,650 equations, benchmark residual 1e-14, PATH reproduces the benchmark; tariff shock solves in 0.15 s (PATH) and with Ipopt.
 - [x] Phase 4 — Closures and shocks: `Closure(gdp_target, govbal_target)` via fix/unfix, shocks via `setfix!`, homogeneity test.
 - [x] Phase 5 — Dynamics: capital/labour/population/debt updates, baseline hits GDP targets to 1e-7, scenario vs BaU (`examples/03_baseline_dynamic.jl`).
-- [~] Phase 6 — Results and docs: long-format results and macro summary done; README and CLAUDE.md written; equation map GAMS ↔ Julia still to write.
-- [ ] Phase 7 — Second dataset: port the GTAP→SAM builder core so any GTAP 9 region can be run.
+- [x] Phase 6 — Results and docs: long-format results, macro/sector/trade tables, README, CLAUDE.md, `docs/equations.md` (GAMS ↔ Julia map).
+- [x] Phase 7 — Second dataset: `tools/gtap_to_bridge.jl` builds a bridge file for any GTAP 9 region from `gtapData9.gdx` (core of `gtapSamV6.gms`); Ghana (`data/GHA`, 57 sectors, 2011) replicates its benchmark, solves shocks and a 2012-2020 baseline (`examples/05_ghana.jl`).
 
 ## 7b. Findings from the DZA runs
 
@@ -257,6 +257,17 @@ savings negative for DZA); `debt` account: `g→debt` new borrowing, `debt→g` 
   and lets the direct-tax multiplier `tdr` adjust instead.
 - A 50% tariff cut raises real GDP by 0.2-0.3% on impact; under the savings-driven closure the
   lost revenue crowds out investment, so the gain turns into a small loss after a decade.
+
+- Complementarity signs matter: equations paired with lower-bounded prices must be supply − demand
+  and those paired with quantities cost − revenue; otherwise PATH can settle on spurious corners
+  (zero land prices, a shut-down sugar refinery with prices ×100). With the correct orientation the
+  DZA baseline is unique and the export-only sugar refinery merely shrinks to 0.2% of its output.
+- Cells below 1e-8 of their account totals are zeroed at load (`clean_sam!`); the GAMS SAM carries
+  1e-9 placeholders that would otherwise create degenerate variables.
+- Large shocks (e.g. −60% oil and gas export prices) need the continuation in `solve!`, which
+  steps the fixed variables from the last solved point.
+- Ghana (GTAP 9): the government has a small surplus with no debt account, and MFMod growth
+  targets are supplied from the CSV rather than the bridge `GDPComposition` sheet.
 
 ## 8. Decisions and assumptions
 

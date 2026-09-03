@@ -1,6 +1,9 @@
 # Factor market block: flexible CET supply trees (eqs. 152-168).
 # GAMS: e_xfacFp, e_xfmSup, e_pfmSup, e_pfmSupD, e_atCap, e_trent.
 #
+# Sign convention (Rutherford): an equation paired with a price is written as supply − demand, one
+# paired with a quantity as cost − revenue, so that a variable at its lower bound implies a
+# legitimate regime (excess supply at zero price, unprofitable activity) and no spurious corners.
 # Per factor `f` the tree has the factor as root, nests as internal nodes and activities as
 # leaves. Leaf quantity = xfac[(f,a)] (from the production block), leaf price = pxfacpre[(f,a)].
 # Node elasticity ω: Inf = perfectly mobile (price equality, volume adding-up), finite > 0 =
@@ -29,12 +32,12 @@ function add_factors!(M::MModel)
                     eq!(M, "F_pd[$f,$pn]", pd - sum(t.alpha[(c, pn)] * P(c)^ω for c in kids)^(1 / ω), pd)
                     eq!(M, "F_agg[$f,$pn]", P(pn) - sum(t.alpha[(c, pn)] * P(c)^(1 + ω) for c in kids) * pd^(-ω), P(pn))
                     for c in kids
-                        eq!(M, "F_sup[$f,$c]", X(c) - t.alpha[(c, pn)] * (P(c) / pd)^ω * X(pn), pair(c))
+                        eq!(M, "F_sup[$f,$c]", t.alpha[(c, pn)] * (P(c) / pd)^ω * X(pn) - X(c), pair(c))
                     end
                 else
                     eq!(M, "F_agg[$f,$pn]", P(pn) - sum(t.alpha[(c, pn)] * P(c)^(1 + ω) for c in kids)^(1 / (1 + ω)), P(pn))
                     for c in kids
-                        eq!(M, "F_sup[$f,$c]", X(c) - t.alpha[(c, pn)] * (P(c) / P(pn))^ω * X(pn), pair(c))
+                        eq!(M, "F_sup[$f,$c]", t.alpha[(c, pn)] * (P(c) / P(pn))^ω * X(pn) - X(c), pair(c))
                     end
                 end
             else                                  # immobile root: activity-specific supply
@@ -43,7 +46,7 @@ function add_factors!(M::MModel)
                 eq!(M, "F_pavg[$f,$pn]", P(pn) * X(pn) - sum(P(c) * X(c) for c in kids), P(pn))
                 for c in kids
                     ε = get(C.epsfma, (f, c), 0.0)
-                    eq!(M, "F_sup[$f,$c]", X(c) - V(M, :atfma, (f, c)) * (P(c) / pgdp)^ε, P(c))
+                    eq!(M, "F_sup[$f,$c]", V(M, :atfma, (f, c)) * (P(c) / pgdp)^ε - X(c), P(c))
                 end
             end
         end

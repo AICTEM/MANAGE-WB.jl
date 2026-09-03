@@ -3,3 +3,4 @@ results/
 .DS_Store
 scratch/
 tools/bin/
+data/gtap9_csv/

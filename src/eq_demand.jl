@@ -29,7 +29,7 @@ function add_demand!(M::MModel)
             # Paasche consumer price index (eq. 99) and real consumption
             leaves = t.leaves
             eq!(M, "D_pfh[$h]", pf * sum(V(M, :xa, (i, h)) * t.p[i] for i in leaves) - sum(V(M, :xa, (i, h)) * paf(M, i, h) for i in leaves), pf)
-            eq!(M, "D_xfdh[$h]", yf - pf * xfd, xfd)
+            eq!(M, "D_xfdh[$h]", pf * xfd - yf, xfd)
             # yf paired in the income block (eq. 34)
         else
             eq!(M, "D_yf[$ag]", yf - pf * xfd, yf)

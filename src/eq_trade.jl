@@ -67,7 +67,7 @@ function add_trade!(M::MModel)
             xs = V(M, :xs, i); ps = V(M, :ps, i); ω = C.omegax[i]
             if hasd && hase && isfinite(ω)
                 pd = V(M, :pd, i); pe = V(M, :pe, i)
-                eq!(M, "T_xds[$i]", V(M, :xd, i) - C.gd[i] * (pd / ps)^ω * xs, pd)
+                eq!(M, "T_xds[$i]", C.gd[i] * (pd / ps)^ω * xs - V(M, :xd, i), pd)          # supply − demand ⟂ pd
                 eq!(M, "T_eds[$i]", V(M, :xe, i) - C.ge[i] * (pe / ps)^ω * xs, V(M, :xe, i))
                 eq!(M, "T_ps[$i]", ps - (C.gd[i] * pd^(1 + ω) + C.ge[i] * pe^(1 + ω))^(1 / (1 + ω)), ps)
             else

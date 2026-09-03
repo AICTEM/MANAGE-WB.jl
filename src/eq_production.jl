@@ -87,7 +87,7 @@ function add_supply!(M::MModel)
             eq!(M, "S_xp[$a]", pp - sum(C.ap[(a, i)] * V(M, :p, (a, i))^(1 + ω) for i in outs)^(1 / (1 + ω)), xp)
         else
             for i in outs
-                eq!(M, "S_x[$a,$i]", V(M, :p, (a, i)) - pp, V(M, :x, (a, i)))
+                eq!(M, "S_x[$a,$i]", pp - V(M, :p, (a, i)), V(M, :x, (a, i)))              # cost − revenue ⟂ output
             end
             eq!(M, "S_xp[$a]", xp - sum(V(M, :x, (a, i)) for i in outs), xp)
         end
@@ -99,7 +99,7 @@ function add_supply!(M::MModel)
             for a in prods
                 eq!(M, "S_p[$a,$i]", V(M, :x, (a, i)) - C.as[(a, i)] * (ps / V(M, :p, (a, i)))^σ * xs, V(M, :p, (a, i)))
             end
-            eq!(M, "S_xs[$i]", ps - sum(C.as[(a, i)] * V(M, :p, (a, i))^(1 - σ) for a in prods)^(1 / (1 - σ)), xs)
+            eq!(M, "S_xs[$i]", sum(C.as[(a, i)] * V(M, :p, (a, i))^(1 - σ) for a in prods)^(1 / (1 - σ)) - ps, xs)   # cost − price ⟂ xs
         else
             for a in prods
                 eq!(M, "S_p[$a,$i]", V(M, :p, (a, i)) - ps, V(M, :p, (a, i)))

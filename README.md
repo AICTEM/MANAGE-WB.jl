@@ -37,6 +37,16 @@ sim = run_dynamic!(M2, D; scenario = "tariff", baseline = bau,
 sim.summary                                   # macro table by year; sim.results is long format
 ```
 
+## Other GTAP 9 regions
+
+`tools/gtap_to_bridge.jl REG` builds a bridge file for any GTAP 9 region from the database shipped
+with the GAMS model (needs the GDX tools from `tools/build_gdx.sh`):
+
+```bash
+julia --project=. tools/gtap_to_bridge.jl GHA      # → data/GHA/BridgeFile_GHA.xlsx + population/GDP CSVs
+julia --project=. examples/05_ghana.jl              # benchmark, tariff shock, 2012-2020 baseline
+```
+
 ## Layout
 
 | Path | Content |
@@ -49,7 +59,8 @@ sim.summary                                   # macro table by year; sim.results
 | `src/eq_*.jl` | Equation blocks (production, trade, demand, income, factors, macro) with paper equation numbers |
 | `src/dynamics.jl`, `src/results.jl` | Recursive dynamics, drivers, long-format results |
 | `data/DZA/` | Bridge file plus GDP-growth, population and debt series extracted from the GDX files |
-| `tools/` | Scripts to build the open-source GDX library and convert GDX to CSV without GAMS |
+| `tools/` | GDX library build/convert scripts, `gtap_to_bridge.jl` (GTAP 9 → bridge file) |
+| `docs/equations.md` | Equation-by-equation map between the GAMS model and this code |
 
 ## Conventions
 

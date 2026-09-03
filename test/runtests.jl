@@ -25,9 +25,9 @@ S = C.S
     @test isapprox(C.govbal0, -C.debtnew0; rtol = 1e-6)
     for a in S.a
         t = C.ptree[a]
-        @test isapprox(t.q[t.top] * t.p[t.top], C.xp0[a] * C.px0[a]; rtol = 1e-8)
+        @test isapprox(t.q[t.top] * t.p[t.top], C.xp0[a] * C.px0[a]; rtol = 1e-7)   # SAM cleaning cutoff 1e-8
         for l in t.leaves
-            @test isapprox(sum(t.flow[(l, pn)] for pn in t.parentsof[l]), t.q[l]; rtol = 1e-8)
+            @test isapprox(sum(t.flow[(l, pn)] for pn in t.parentsof[l]), t.q[l]; rtol = 1e-7)
         end
     end
     res = C.misc["cde_h-hhold"]
@@ -89,7 +89,25 @@ end
     M2 = build_model(C; mode = :mcp)
     sim = run_dynamic!(M2, D; scenario = "none", baseline = bau, verbose = false)
     @test maximum(abs.(sim.summary.rgdpmp .- bau.summary.rgdpmp)) < 1e-6
-    @test maximum(abs.(sim.results.value .- bau.results.value)) < 1e-6 * maximum(abs.(bau.results.value))
+    # quantities and macro variables must coincide; prices of activities at their lower bound (an
+    # export-only sugar refinery shuts down in 2018 in the DZA baseline) are not unique
+    qv = Set(["xfac", "xfd", "xa", "xak", "xm", "xe", "xd", "xs", "yh", "ygov", "gdpmp", "rgdpmp", "pgdpmp", "pfmsup", "uh", "kstock"])
+    keep = [v in qv for v in bau.results.variable]
+    scale = maximum(abs.(bau.results.value[keep]))
+    @test maximum(abs.(sim.results.value[keep] .- bau.results.value[keep])) < 1e-6 * scale
+end
+
+@testset "Ghana (GTAP 9 bridge built by tools/gtap_to_bridge.jl)" begin
+    bg = read_bridge(joinpath(@__DIR__, "..", "data", "GHA", "BridgeFile_GHA.xlsx"))
+    Cg = calibrate(bg; pop = 25_000_000)
+    @test Cg.year0 == 2011 && length(Cg.S.a) == 57
+    Mg = build_model(Cg)
+    @test check_square(Mg; verbose = false)
+    r, _ = max_residual(Mg)
+    @test abs(r) < 1e-5
+    st = solve!(Mg)
+    @test st in (MOI.LOCALLY_SOLVED, MOI.OPTIMAL)
+    @test abs(level(Mg, :walras)) < 1e-6
 end
 
 @testset "government balance closure" begin
