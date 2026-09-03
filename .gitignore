@@ -1,0 +1,5 @@
+results/
+*.log
+.DS_Store
+scratch/
+tools/bin/

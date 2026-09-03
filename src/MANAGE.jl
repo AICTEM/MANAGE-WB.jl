@@ -1,0 +1,32 @@
+"""
+    MANAGE
+
+Julia translation of the essential World Bank MANAGE-WB recursive-dynamic CGE model.
+Pipeline: `read_bridge` → `aggregate_sam` / `model_sets` → `calibrate` → `build_model` →
+`solve!` → `results`. See PLAN.md for scope and design.
+"""
+module MANAGE
+
+using XLSX, DataFrames, CSV, JuMP, PATHSolver, Ipopt
+using LinearAlgebra, Printf, Statistics
+
+include("bridge.jl")
+include("sam.jl")
+include("nests.jl")
+include("cde.jl")
+include("calibration.jl")
+include("model.jl")
+include("variables.jl")
+include("eq_production.jl")
+include("eq_trade.jl")
+include("eq_demand.jl")
+include("eq_income.jl")
+include("eq_factors.jl")
+include("eq_macro.jl")
+
+export read_bridge, aggregate_sam, model_sets, ModelSets, SAM, Bridge, BridgeTable,
+       pnest_spec, knest_spec, fmnest_spec, top_bundles, defpar, actpar, compar,
+       calibrate, Calib, Tree, build_tree, calibrate_cde, cde_elasticities,
+       MModel, Closure, build_model, apply_closure!, solve!, residuals, max_residual, check_square, warmstart!, V
+
+end # module

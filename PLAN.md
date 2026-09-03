@@ -1,0 +1,267 @@
+# MANAGE-WB → Julia translation plan
+
+Status legend: `[ ]` not started · `[~]` in progress · `[x]` done. Keep this file current as work progresses.
+
+## 0. Goal and scope
+
+Translate the **essential** World Bank MANAGE-WB model (GAMS, `../MANAGE-WB`) into a Julia package
+`MANAGE` (this repo), solved with JuMP + PATH (mixed complementarity) with Ipopt as a fallback, and
+validate it on real data that ships with the source repo. "Essential" means the default single-country,
+recursive-dynamic template model as described in Section 2 of the MANAGE-WB documentation
+(`../MANAGE-WB/paper/MANAGE-WB-Paper.pdf`, markdown copy `MinerU_markdown_MANAGE-WB-Paper_*.md`),
+with the default closure rules, and **without** the on-demand extensions listed in Section 9.
+
+Inspiration taken from the sibling Julia repos (`../CGE`, `../Julia-based-CGE-Tutorial`, `../SDCGE`):
+
+- Package layout, one file per equation block, `prepare → build → solve → export` pipeline, residual-at-start
+  diagnostics and squareness checks (SDCGE `main`, `envcge-v9`).
+- Equations written as `@constraint(m, F ⟂ x)` in JuMP's native nonlinear interface, PATH as solver,
+  licence string from `ENV["PATH_LICENSE_STRING"]` with a courtesy fallback (SDCGE).
+- Closures via `JuMP.fix`/`unfix` on the complementary variable (envcge-v9), never by rebuilding.
+- One model object re-solved in place across periods with warm starts; baseline productivity paired
+  with the real-GDP target (`rgdp_target - rgdp ⟂ chiL`) exactly like the tutorial's `tfp` idiom.
+- Long-format results DataFrame `(scenario, year, variable, idx1, idx2, value)` (tutorial), plus the
+  per-variable `start/value/change` table for replication checks (SDCGE).
+
+What we deliberately do **not** copy: SDCGE's stub-equation closures and per-period rebuild, the
+tutorial's integer-position SAM arithmetic, the CGE repo's hard-coded Excel cell ranges and globals.
+
+## 1. What MANAGE-WB is (source analysis)
+
+- GAMS template model driven by an Excel **bridge file** holding everything project-specific: the SAM
+  (`SAM` sheet, "proto" accounts suffixed `_0`), sets and subsets (`sets`), maps (`maps`: `mapis`
+  proto→model accounts, `maptax`, `mapaagr`, GTAP maps), production nesting (`pnest`), final-demand
+  nesting (`mapK`), factor-market nesting (`fmNest`), default parameters (`defPar`), exceptions by
+  activity/commodity/household (`actPar`, `comPar`, `hohPar`), labour volumes (`Labor`), and optional
+  module sheets (`Energy`, `GHGMitigation`, `PowerMix`, `EnTech`, `MACC`, `EmiInv`, `Nutrients`).
+- Main GAMS entry `run.gms` → `inc/Base.inc` (data + benchmark), `inc/cal/*` (calibration),
+  `inc/model.inc` (187 KB, all equations), `inc/model_def.inc` (model statements), `inc/solve/*`
+  (solve loop), `inc/output/*` (reporting), `inc/shockFiles/*` (scenario shocks). Sensitivity and
+  stochastic drivers in `run_sens.gms`, `run_stoch.gms`; SAM estimation in `SAMest.gms`; GTAP→SAM in
+  `gtapSamV6.gms`, `loadGtap.gms`. A Java GUI (`gui/`, `manage.bat`) drives GAMS with `--switches`.
+  See `../MANAGE-WB/CLAUDE.md` for the full execution flow (written by the exploration subagent).
+- Core sets (paper Table 2.1): `is` SAM accounts; `a` activities; `i` commodities; `kNest` demand
+  bundles; `fp` factors with subsets `l`, `cap`, `lnd`, `natres` (+ `water`); `h` households; `oa`
+  other final demand (`gov`, `inv`, `ginv`); `aa = a ∪ oa` Armington agents; `inst` institutions
+  (`h`, `gov`, `entr`, `row`); `v` vintages (`old`, `new`); `t` years.
+- Conventions: all prices normalised to 1 in the base year, quantities equal SAM flows (scaled by
+  `inscale`), "parameters as variables" so closure swaps are fix/unfix, flexible CES/CET nesting read
+  from the bridge file, additive (volume-preserving) CES/CET variants selectable per nest, infinite
+  elasticities meaning law-of-one-price / physical aggregation, Walras' law checked through the
+  balance of payments, model solved as CNS/MCP/DNLP.
+
+## 2. Data available and tooling
+
+- **Test dataset (in repo):** `../MANAGE-WB/dat/BridgeFile_GTAP_POW_template.xlsx` is a complete
+  project bridge file for **Algeria (DZA), base year 2017, GTAP 11c POWER** (253-account proto SAM,
+  balanced to 1e-11; 80 activities, 80 commodities incl. 11 power activities that aggregate into
+  `c-ely`; factors: 4 gendered labour types, capital, natural resources, 18 AEZ land types, water;
+  one household, government, enterprises, debt, ROW; taxes: factor taxes, `t-stx`, `t-prodtax`,
+  `t-dirtax`, `t-imp`, `t-exp`). Copied to `data/DZA/BridgeFile_DZA.xlsx`.
+  The `GTAP_9` and `GTAP_CE` templates have empty SAMs.
+- **Projections:** `dat/MFMODgdp.gdx` (World Bank MFMod real GDP growth by ISO3 and year),
+  `dat/unPop.gdx` (UN population by cohort `PLT15/P1564/P65UP`), `dat/debtData.gdx`. Extracted for
+  DZA to CSV in `data/DZA/`.
+- **GDX access without GAMS:** GAMS's open-source GDX library (`github.com/GAMS-dev/gdx`, MIT) built
+  with cmake/ninja from the pip venv; `gdxdump` converts any symbol to CSV
+  (`tools/build_gdx.sh`, `tools/gdx2csv.sh`). The pip `gamsapi` package alone cannot read GDX (it
+  needs `libgdxcclib64.dylib` from a GAMS system directory). `gtapData9.gdx` (GTAP 9, 140 regions ×
+  57 sectors, all standard arrays) is readable this way, which makes a Julia port of the GTAP→SAM
+  builder possible later (Section 9).
+- Bridge file is read directly with `XLSX.jl`; sheet locations come from its own `Layout` sheet.
+
+## 3. The essential model (equations to implement)
+
+Paper equation numbers in parentheses; GAMS variable names kept verbatim so the code can be
+cross-read with `inc/model.inc`. `t` index dropped: the static model is solved period by period.
+
+### 3.1 Production (flexible nesting, no vintages)
+For every activity `a` the `pnest` sheet gives a tree of nests `n` (top `f-top`, e.g. `va`, `nd`,
+`ener`, ...) whose leaves are commodities `i` (intermediates) and factors `fp`; a child can enter several
+parents with shares. Per nest: `σ` (`eps` = Leontief) and an `additive` flag.
+- (1)/(3) child demand: normal `xFac[c,a] = Σ_par α[c,par,a] λ[c,a]^(σ-1) (pxFac[par,a]/pxFac[c,a])^σ xFac[par,a]`;
+  additive `xFac[c,a] = Σ_par α λ^(-σ) (pxFacInd[par,a]/pxFac[c,a])^σ xFac[par,a]`.
+- (2) normal price `pxFac[par,a] = (Σ_c α (pxFac[c,a]/λ)^(1-σ))^(1/(1-σ))`.
+- (4)/(5) additive: `pxFacInd[par] = (Σ α λ^(-σ) pxFac[c]^(-σ))^(-1/σ)`, `pxFac[par] = (Σ α λ^(-σ) pxFac[c]^(1-σ)) pxFacInd[par]^σ`.
+- (6)/(7) leaves: `xa[i,a] = xFac[i,a]`, `pxFac[i,a] = paf[i,a]`; factors `pxFac[fp,a] = pxFac_preTax[fp,a](1+τfac[a,fp])` (191).
+- (11)/(12) `xp[a] = xFac[top,a]`, `px[a] = pxFac[top,a]`, `pp[a] = (1+τprd[a]+τpsb[a]) px[a]`.
+- (10) productivity `λ[n,a] = χF[n] χA[a] χFA[n,a] (1+χL)[n∈l] (1+χK)[n∈cap] ...` collapsed to
+  exogenous shifters plus the scalar labour shifter `chiL` used for baseline GDP targeting.
+- Skipped: twists (8-9), mark-ups, yield targeting (13), differentiated labour productivity (14-17).
+
+### 3.2 Make matrix and commodity supply
+- (18)/(19) CET over outputs of `a` (elasticity `omegap0`); law of one price if infinite.
+- (20)/(21) CES over activities producing `i` (`sigmas0`, finite for `c-ely`, `c-otp` in DZA), or
+  homogeneous aggregation `xs[i] = Σ_a x[a,i]`, `p[a,i] = ps[i]` if infinite. Additive variant (22-24).
+
+### 3.3 Income
+- (26) `factY[fp] = Σ_a pxFac_preTax[fp,a] xFac[fp,a]`.
+- (28)-(34) households: `yH = Σ_fp χfac[h,fp] factY + Σ_inst transfers[h,inst] + debtPay[h]`;
+  `yHDsp = yH(1-τpit) - totTr[h]`; `totTr[h] = χtotTr[h] yH`; `savH = χms asav[h] yHDsp`
+  (savings-price elasticity `ω^sav` set to 0 in v1); `yf[h] = yHDsp - savH`.
+- (37)-(48) government revenue by tax stream (factor, production, sales `t-stx`, import, export,
+  direct household and enterprise taxes), (49)-(56) `yGov`, `totTr[gov] = χtotTr[gov] GDPmp`,
+  `govBalance = yGov - totTr[gov] - yf[gov] - yf[ginv] - debtService`.
+- (57)-(59) enterprises: income from factors and transfers, savings `asavEntr`, residual transfers.
+- (60)/(61) transfers `transfers[inst,dinst] = χtr[inst,dinst] totTr[dinst]`, ROW transfers in foreign
+  currency times `eR`.
+- Fund market simplified (Section 9 has the full version): `yf[inv] = Σ savH + Σ savEntr + govBalance + eR savF`
+  (88 with `fundP = fundT`, i.e. no CET between bonds and investment, interest rates exogenous).
+  Government debt stock and service are updated between periods.
+
+### 3.4 Final demand
+- Households: CDE top nest over bundles `k` (93)-(98): `cdeInt = akf b u^(e b) (pxak/(yf/pop))^b`,
+  `consScale = Σ cdeInt`, `xak = cdeInt/consScale · yf/pxak`, `Σ cdeInt/b = 1` (defines `uh`).
+  `b`, `e` calibrated from income and own-price elasticities (`hohPar`) using analytic CDE
+  elasticities; Engel aggregation enforced by rescaling. CPI `pf[h]` Paasche (99), `xfd[h] = yf/pf`.
+- Government and investment (102)/(103): CES over top bundles with `sigmaf0`.
+- Nested bundles from `mapK` for every final demander (104)-(106): children are commodities and/or
+  sub-bundles with shares; per-bundle `σ` from `sigmacNest0`; `xa[i,oa]` sums over bundles.
+- (115) `yf[oa] = pf[oa] xfd[oa]`. Margins (111-114) and stock changes (116-120) are off in v1.
+
+### 3.5 Trade
+- (121)/(122) `pma[i] = eR(1+τimp) pWm[i]`, `pda[i] = pd[i]` (no margins/VAT in v1).
+- (123)-(128) Armington: `xaT = Σ_aa xa[i,aa]`, `xd = ad (pa/pda)^σm xaT`, `xm = am (pa/pma)^σm xaT`,
+  `pa = (ad pda^(1-σ) + am pma^(1-σ))^(1/(1-σ))`; variables `xm` only exist where imports are nonzero.
+- (141)/(142) `paf[i,aa] = (1+τpaf[i,aa]) pa[i]` (`t-stx` is commodity-uniform in DZA).
+- (143)-(149) CET domestic/exports: `xd = gd (pd/ps)^ωx xs`, `xe = ge (pe/ps)^ωx xs`,
+  `ps = (gd pd^(1+ω) + ge pe^(1+ω))^(1/(1+ω))`, `pe(1+τexp) = eR pWe`; law of one price if `ω = ∞`.
+- (150)/(151) small open economy by default (`pWe = pWeROW`, `pWm = pWmROW`), finite export demand /
+  import supply elasticities supported.
+- (201) Walras check `walras = exports + eR savF + inbound transfers - imports - outbound transfers - foreign factor income`.
+
+### 3.6 Factor markets (flexible nesting from `fmNest`)
+Each factor market is a tree: top node = factor `fp` (columns like `f-capital`, `f-m_skl`, ...),
+intermediate nodes (`agrLab`, `manuLab`, `restLab`, `cropLand`, `AEZ1_cropLand`, ...), leaves =
+activities. Parameters per node: `omegaCET` (`inf` mobile, `eps` immobile, finite sluggish),
+`additive` flag, `factSupElas` (top-level supply elasticity); short-run variants ignored in v1.
+- (153) `xFac[fp,a] = xfmSup[leaf(a),fp]`, `pxFac_preTax[fp,a] = pfmSup[leaf,fp]`.
+- (154) top supply `xfmSup[fp] = atFmSup[fp] (pfmSup[fp]/pGDPmp)^ε`.
+- (156)-(158) mobile node (`ω=∞`): `xfmSup[par] = Σ_chl xfmSup[chl]`, `pfmSup[chl] = pfmSup[par]`.
+- (157),(161)-(163) sluggish node: `xfmSup[chl] = γ xfmSup[par] (pfmSup[chl]/pfmSup[par])^ω` with the
+  CET price aggregator (additive variant uses `pfmSupD`).
+- (155) immobile natural resources: activity-specific iso-elastic supply (sigmoid term dropped).
+- (166)/(167) capital without vintages: `kapS = ror·kStock` fixes the shifter of the capital tree;
+  `trent = pfmSup[cap]`. Factor income distributed to institutions by `χfac` shares from the SAM
+  (single economy-wide agent; the institution-specific supply option is off).
+
+### 3.7 Macro identities and closure
+(193)/(194) `savF = savfGDP·GDPmp/eR` with `savfGDP` fixed; (205)-(213) nominal/real exports,
+imports, `GDPmp`, `rGDPmp`, `pGDPmp` at base-year prices; (219) `rshrGDP[gov]`, `rshrGDP[ginv]` fixed;
+`eR` fixed = numeraire. Baseline: `rGDPmp` fixed to the MFMod path, `chiL` free. Policy runs:
+`chiL` fixed at baseline values, `rGDPmp` free.
+
+### 3.8 Recursive dynamics
+(248) `kStock[t] = (1-depr) kStock[t-1] + prodInv[t-1]` with `prodInv = xfd[inv] + phiPcInv·xfd[ginv]`;
+`kStock0 = capoutRate0·GDP0`, `ror0 = kapS0/kStock0`. Labour stocks grow with working-age population
+(UN cohort `P1564`), population by household with total population, ROW transfers and government
+debt service updated, productivity from the baseline solve. (249) unemployment is reporting only.
+
+## 4. Julia architecture
+
+```
+MANAGE-WB.jl/
+├── Project.toml            deps: JuMP, PATHSolver, Ipopt, XLSX, DataFrames, CSV, ForwardDiff, NLsolve
+├── src/MANAGE.jl           module: includes below, exports the pipeline
+│   ├── sets.jl             Sets struct (Vector{String} per set + membership helpers)
+│   ├── bridge.jl           read the bridge workbook via its Layout sheet → BridgeData
+│   ├── sam.jl              proto→model aggregation (mapis), scaling, balance checks, SAM accessors
+│   ├── nests.jl            NestTree: parse pnest / mapK / fmNest into parent→children share tables
+│   ├── calibration.jl      benchmark values (prices 1, quantities = SAM), share parameters, tax rates
+│   ├── cde.jl              CDE demand system: elasticities, calibration of b/e from targets
+│   ├── variables.jl        all JuMP variables (Dict{Tuple,VariableRef} containers, start values, bounds)
+│   ├── eq_production.jl    3.1, 3.2         eq_income.jl     3.3
+│   ├── eq_demand.jl        3.4              eq_trade.jl      3.5
+│   ├── eq_factors.jl       3.6              eq_macro.jl      3.7 + closure target equations
+│   ├── closure.jl          Closure struct, apply_closure! (fix/unfix), squareness check
+│   ├── solve.jl            build_model, solve! (PATH or Ipopt), residual_at_start, Walras check
+│   ├── dynamics.jl         run_baseline!, run_scenario!, between-period updates, Shock API
+│   └── results.jl          results_long, results_wide, macro summary, CSV export
+├── data/DZA/               bridge file + projections (CSV) for the test economy
+├── tools/                  GDX build/convert scripts (bash), Python venv notes
+├── test/runtests.jl        see Section 6
+├── examples/               01_static_replication.jl, 02_tariff_shock.jl, 03_baseline_dynamic.jl
+└── docs/                   equation map GAMS ↔ Julia, closure table, data conventions
+```
+
+Design rules:
+- Every equation is registered as `(name, expression, complementary variable)` through one helper
+  `@eq!(reg, :E_name, expr, var)`. `build_model(:PATH)` emits `expr ⟂ var`; `build_model(:Ipopt)`
+  emits `expr == 0` for every equation whose variable is not fixed, plus a dummy objective. The
+  pairing follows the GAMS `model_def.inc` pairs where they exist and the "variable the equation
+  determines" otherwise.
+- Closure swaps are `(instrument variable, target equation)` pairs: the target equation is paired with
+  the instrument. Fixing the instrument deactivates the target; unfixing activates it.
+- Exogenous drivers that change between periods (population, world prices, tax shifters, capital
+  stock, productivity) are fixed JuMP variables; shocks and dynamics call `fix(var, value; force=true)`.
+  The model is built once and re-solved in place with warm starts.
+- Sets are `Vector{String}`; sparse containers `Dict{Tuple{String,...},VariableRef}` hold only
+  elements that exist (nonzero SAM flows or nest membership), so zero rows never create variables.
+- `σ == 1` is nudged to `1 - 1e-4`; `eps` → `0` (Leontief handled by the generic formulas);
+  `inf`/`+Inf` → `Inf` with explicit branch equations.
+- Prices and quantities that enter powers get lower bounds `1e-8`; everything else is free.
+
+## 5. Calibration details (from the DZA SAM structure)
+
+SAM blocks (rows receive from columns): `a→c` make matrix (diagonal in the proto SAM, `c-ely` becomes
+multi-input after `mapis`); `c→a` intermediates; `c→h/g/i-cgds/w` final demand and exports; `w→c`
+imports cif; `t-imp→c`, `t-exp→c`, `t-stx→c` commodity taxes; `f→a` factor payments;
+`tf→a` factor taxes; `h/e/w→f` factor income distribution; `t-prodtax→a`; `t-dirtax→h`;
+`g→t-*` tax revenue; `h→g`, `e→h`, `g→h`, `w→h/g` transfers; `i-cgds→h/e/w` savings (foreign
+savings negative for DZA); `debt` account: `g→debt` new borrowing, `debt→g` debt service,
+`debt→h`/`w→debt` interest received.
+
+- Benchmark prices = 1 ⇒ quantities = scaled SAM values; CES share `α` = benchmark cost share;
+  CET share `g` = benchmark revenue share; `λ = 1`; `atFmSup` = benchmark supply.
+- Tax rates: factor `τfac[a,fp] = tf[fp,a]/f[fp,a]`; production `τprd = t-prodtax[a]/(px xp)` with
+  `px xp` = column total net of production tax; import `τimp = t-imp[i]/(w→c)`; export
+  `τexp = t-exp[i]/(c→w - t-exp)`; sales `τpaf[i] = t-stx[i]/absorption at basic prices`;
+  `τpit = t-dirtax[h]/yH`.
+- Institutions: `χfac[inst,fp]` from the `f` row distribution; `χtr` from transfer cells; `asav`
+  from `i-cgds` row; `savfGDP` from `i-cgds→w`.
+- CDE: budget shares from `c→h` aggregated to bundles through `mapK`; `incElas0`/`prcElas0` from
+  `hohPar`; `pop` from `unPop` (DZA 2017).
+- Capital stock from `capoutRate0` (`defPar`), depreciation from `actPar[:depr]`.
+
+## 6. Verification strategy (tests in `test/runtests.jl`)
+
+1. Bridge file loads; every SAM account is mapped by `mapis`; aggregated SAM balanced (< 1e-6 rel).
+2. Nest trees consistent: child shares sum to 1, every leaf appears, top nest is `f-top`.
+3. **Benchmark replication:** max |residual at start| < 1e-7 for every equation (the model is
+   initialised at the SAM solution), and a solve with no shock returns start values (max rel. change < 1e-6).
+4. Walras variable ≈ 0 after any solve; squareness (free variables = active equations) before PATH.
+5. Homogeneity: doubling the numeraire doubles all nominal variables, real ones unchanged.
+6. A 50% tariff cut solves (PATH and Ipopt), imports of taxed goods rise, tariff revenue falls.
+7. Baseline: 3-period run hits the GDP targets (|rGDP − target| < 1e-6) with `chiL` endogenous;
+   a policy run with `chiL` fixed reproduces the baseline when the shock is empty.
+
+## 7. Roadmap
+
+- [x] Phase 0 — Tooling: GDX library built, `gdxdump` available, bridge sheets inspected, DZA identified.
+- [ ] Phase 1 — Data layer: `bridge.jl`, `sam.jl`, `nests.jl`; DZA loads; balance and nest checks pass.
+- [ ] Phase 2 — Calibration: `calibration.jl`, `cde.jl`; all share parameters and tax rates; CDE calibrated.
+- [ ] Phase 3 — Static model: variables + six equation files + registry; replication test passes; PATH and Ipopt solve the tariff shock.
+- [ ] Phase 4 — Closures and shocks: `closure.jl`, `Shock` API, homogeneity test.
+- [ ] Phase 5 — Dynamics: capital/labour/population updates, baseline GDP targeting, scenario vs BaU.
+- [ ] Phase 6 — Results and docs: exports, examples, `CLAUDE.md`, equation map GAMS ↔ Julia.
+- [ ] Phase 7 — Second dataset: port the GTAP→SAM builder core so any GTAP 9 region can be run.
+
+## 8. Decisions and assumptions
+
+- Vintages: single vintage (`old`) throughout; the `v` index is dropped from containers.
+- Fund market, government debt CET and endogenous interest rate: replaced by the standard
+  savings-driven investment identity; debt stock is a between-period accounting update.
+- Margins, stock changes, emissions, climate damages, air pollution: off (parameters zero), but the
+  price equations are written so `tmg`, `delst` and emission-tax terms can be added later.
+- Factor supply short-run elasticities (`*Short`) and intensive-margin elasticities: ignored.
+- Household population: single household, total population from UN data.
+- `t-stx` is treated as an agent-uniform Armington sales tax (that is how it enters the DZA SAM).
+
+## 9. Deferred features (not part of the essential model)
+
+Vintage capital and disinvestment schedule (169-178); endogenous technical progress (179-190);
+forward-looking rolling window and stock changes; twists (8-9); trade and transport margins;
+emissions and land-cover module, carbon taxes, MACC; climate-change damages and IEC damages;
+fiscal-responsibility rule (221-223); alternative foreign-savings closures (195-200); air pollution;
+sensitivity (LHS) and stochastic (Monte Carlo) drivers; SAM estimation (`SAMest.gms`); the GUI;
+CCDR shock templates; power-mix targeting; energy-efficiency projections.
