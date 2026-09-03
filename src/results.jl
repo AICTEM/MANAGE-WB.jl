@@ -45,3 +45,35 @@ function wide(df::DataFrame, variable::AbstractString; idx = :idx1)
     d = df[df.variable .== variable, :]
     return unstack(d, :year, idx, :value)
 end
+
+"""
+    sector_table(M) -> DataFrame
+
+Activity-level table: output (`xp`), market price (`pp`), unit cost (`px`) and factor use by factor.
+"""
+function sector_table(M::MModel)
+    C = M.C; S = C.S
+    df = DataFrame(activity = S.a,
+                   xp = [level(M, :xfac, (C.ptree[a].top, a)) for a in S.a],
+                   px = [level(M, :pxfac, (C.ptree[a].top, a)) for a in S.a],
+                   pp = [level(M, :pp, a) for a in S.a])
+    for f in S.fp
+        df[!, f] = [hasv(M, :xfac, (f, a)) ? level(M, :xfac, (f, a)) : 0.0 for a in S.a]
+    end
+    return df
+end
+
+"""
+    trade_table(M) -> DataFrame
+
+Commodity-level table: supply, domestic sales, exports, imports and their prices.
+"""
+function trade_table(M::MModel)
+    C = M.C; S = C.S
+    g(name, i) = hasv(M, name, i) ? level(M, name, i) : 0.0
+    return DataFrame(commodity = S.i, xs = [g(:xs, i) for i in S.i], ps = [g(:ps, i) for i in S.i],
+                     xd = [g(:xd, i) for i in S.i], pd = [g(:pd, i) for i in S.i],
+                     xe = [g(:xe, i) for i in S.i], pe = [g(:pe, i) for i in S.i], pwe = [g(:pwe, i) for i in S.i],
+                     xm = [g(:xm, i) for i in S.i], pma = [g(:pma, i) for i in S.i], pwm = [g(:pwm, i) for i in S.i],
+                     pa = [g(:pa, i) for i in S.i], xat = [g(:xat, i) for i in S.i])
+end

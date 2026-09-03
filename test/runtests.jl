@@ -59,6 +59,8 @@ end
     gdp1 = level(M, :gdpmp); rgdp1 = level(M, :rgdpmp); xm1 = level(M, :xm, "c-mvh")
     # homogeneity of degree one in the numeraire: doubling er doubles nominal values, leaves real ones
     setfix!(M, :er, 2.0)
+    for ins in MANAGE.inst(S); setfix!(M, :debtpay, ins, 2 * C.debtpay0[ins]); end   # debt service is nominal
+    setfix!(M, :debtservice, 2 * C.misc["debtservice0"])
     st = solve!(M)
     @test st in (MOI.LOCALLY_SOLVED, MOI.OPTIMAL)
     @test isapprox(level(M, :gdpmp), 2 * gdp1; rtol = 1e-6)

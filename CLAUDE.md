@@ -42,7 +42,11 @@ Pipeline: `read_bridge` → `aggregate_sam`/`model_sets` → `calibrate` (return
   In `:nlp` mode equations paired with fixed variables are skipped at build time, so rebuild after
   changing a closure there.
 - Never call `JuMP.value` after modifying the model; `solve!` copies the solution into start values
-  (`warmstart!`) and everything reads `start_value`.
+  (`warmstart!`) and everything reads `start_value`. `M.lastsol` keeps the last solved point.
+- `solve!` falls back to a continuation on the fixed variables (2, 4, ... 32 steps from the last
+  solved point) when PATH fails; large shocks (e.g. −60% oil and gas export prices) need it.
+- Homogeneity: doubling `er` doubles nominal variables only if the nominal debt flows (`debtpay`,
+  `debtservice`) are doubled too, as in the GAMS `numtest.inc`.
 - The SAM helper names are `pay(s, rows, col)` (column pays rows) and `recv(s, row, cols)` (row
   receives from columns); rows receive, columns pay.
 

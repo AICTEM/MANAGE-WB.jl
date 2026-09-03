@@ -20,6 +20,7 @@ mutable struct MModel
     eqof::Dict{VariableRef, String}
     mode::Symbol
     year::Int
+    lastsol::Dict{VariableRef, Float64}     # levels of all variables at the last successful solve (or benchmark)
 end
 
 """
@@ -87,8 +88,10 @@ Build the static model at the benchmark. `mode` is `:mcp` (PATH, complementarity
 """
 function build_model(C::Calib; mode::Symbol = :mcp, closure::Closure = Closure())
     m = Model()
-    M = MModel(C, m, Dict{Symbol, Dict{Any, VariableRef}}(), Equation[], Dict{VariableRef, String}(), mode, C.year0)
+    M = MModel(C, m, Dict{Symbol, Dict{Any, VariableRef}}(), Equation[], Dict{VariableRef, String}(), mode, C.year0,
+               Dict{VariableRef, Float64}())
     add_variables!(M, closure)
+    for v in all_variables(m); M.lastsol[v] = start_value(v); end
     add_production!(M)
     add_supply!(M)
     add_trade!(M)
@@ -165,7 +168,46 @@ end
 Solve the model in place. Returns the termination status. Checks the Walras residual afterwards.
 """
 function solve!(M::MModel; solver::Symbol = (M.mode == :mcp ? :path : :ipopt), tol::Real = 1e-8,
-                time_limit::Real = 3600, output::Bool = false, ipopt_opts = Dict{String, Any}(), path_opts = Dict{String, Any}())
+                time_limit::Real = 3600, output::Bool = false, ipopt_opts = Dict{String, Any}(), path_opts = Dict{String, Any}(),
+                continuation::Bool = true, max_steps::Int = 32)
+    st = _solve_once!(M; solver, tol, time_limit, output, ipopt_opts, path_opts)
+    _ok(st) && return st
+    continuation || return st
+    # homotopy on the fixed variables: move from the last solved point to the requested one in steps
+    fixedvars = [v for v in all_variables(M.m) if is_fixed(v)]
+    target = Dict(v => fix_value(v) for v in fixedvars)
+    from = Dict(v => M.lastsol[v] for v in fixedvars)
+    moving = [v for v in fixedvars if abs(target[v] - from[v]) > 1e-12 * max(1.0, abs(from[v]))]
+    if isempty(moving)
+        @warn "solve failed ($st) and no fixed variable changed since the last solution; nothing to continue on"
+        return st
+    end
+    nsteps = 2
+    while nsteps <= max_steps
+        for v in all_variables(M.m); set_start_value(v, M.lastsol[v]); end       # restart from the last solution
+        for v in moving; setfix!(v, from[v]); end
+        failed = false
+        for k in 1:nsteps
+            λ = k / nsteps
+            for v in moving; setfix!(v, from[v] + λ * (target[v] - from[v])); end
+            st = _solve_once!(M; solver, tol, time_limit, output, ipopt_opts, path_opts)
+            if !_ok(st)
+                failed = true
+                output && println("continuation with $nsteps steps failed at step $k ($st)")
+                break
+            end
+        end
+        failed || return st
+        nsteps *= 2
+    end
+    for v in moving; setfix!(v, target[v]); end
+    @warn "continuation failed after $max_steps steps"
+    return st
+end
+
+_ok(st) = st in (MOI.LOCALLY_SOLVED, MOI.OPTIMAL, MOI.ALMOST_LOCALLY_SOLVED)
+
+function _solve_once!(M::MModel; solver, tol, time_limit, output, ipopt_opts, path_opts)
     m = M.m
     if solver == :path
         M.mode == :mcp || error("PATH requires an MCP model (mode = :mcp)")
@@ -188,13 +230,13 @@ function solve!(M::MModel; solver::Symbol = (M.mode == :mcp ? :path : :ipopt), t
     check_square(M; verbose = output)
     optimize!(m)
     st = termination_status(m)
-    ok = st in (MOI.LOCALLY_SOLVED, MOI.OPTIMAL, MOI.ALMOST_LOCALLY_SOLVED)
-    if ok
+    if _ok(st)
         w = value(V(M, :walras)); g = value(V(M, :gdpmp))
         abs(w) > 1e-4 * g && @warn "Walras residual $w exceeds 0.01% of GDP $g"
         warmstart!(M)
+        for v in all_variables(m); M.lastsol[v] = start_value(v); end
     else
-        @warn "solve ended with status $st"
+        output && @warn "solve ended with status $st"
     end
     return st
 end
