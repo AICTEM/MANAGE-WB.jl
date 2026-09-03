@@ -238,13 +238,25 @@ savings negative for DZA); `debt` account: `g→debt` new borrowing, `debt→g` 
 ## 7. Roadmap
 
 - [x] Phase 0 — Tooling: GDX library built, `gdxdump` available, bridge sheets inspected, DZA identified.
-- [ ] Phase 1 — Data layer: `bridge.jl`, `sam.jl`, `nests.jl`; DZA loads; balance and nest checks pass.
-- [ ] Phase 2 — Calibration: `calibration.jl`, `cde.jl`; all share parameters and tax rates; CDE calibrated.
-- [ ] Phase 3 — Static model: variables + six equation files + registry; replication test passes; PATH and Ipopt solve the tariff shock.
-- [ ] Phase 4 — Closures and shocks: `closure.jl`, `Shock` API, homogeneity test.
-- [ ] Phase 5 — Dynamics: capital/labour/population updates, baseline GDP targeting, scenario vs BaU.
-- [ ] Phase 6 — Results and docs: exports, examples, `CLAUDE.md`, equation map GAMS ↔ Julia.
+- [x] Phase 1 — Data layer: `bridge.jl`, `sam.jl`, `nests.jl`; DZA loads (68 active activities, 67 commodities, 13 factors); balance and nest checks pass.
+- [x] Phase 2 — Calibration: `calibration.jl`, `cde.jl`; GDP, savings-investment and government identities reproduce the SAM; CDE hits all elasticity targets.
+- [x] Phase 3 — Static model: 10,650 equations, benchmark residual 1e-14, PATH reproduces the benchmark; tariff shock solves in 0.15 s (PATH) and with Ipopt.
+- [x] Phase 4 — Closures and shocks: `Closure(gdp_target, govbal_target)` via fix/unfix, shocks via `setfix!`, homogeneity test.
+- [x] Phase 5 — Dynamics: capital/labour/population/debt updates, baseline hits GDP targets to 1e-7, scenario vs BaU (`examples/03_baseline_dynamic.jl`).
+- [~] Phase 6 — Results and docs: long-format results and macro summary done; README and CLAUDE.md written; equation map GAMS ↔ Julia still to write.
 - [ ] Phase 7 — Second dataset: port the GTAP→SAM builder core so any GTAP 9 region can be run.
+
+## 7b. Findings from the DZA runs
+
+- The DZA data imply ~11% capital growth per year (investment 39% of GDP, GTAP depreciation 10% of
+  GDP, K/Y = 2.6 from `capoutRate0 = vdep/0.04/GDP`); with the MFMod GDP path the baseline labour
+  productivity shifter `chil` falls to about -0.5. The GAMS model would produce the same because
+  `nonProdInv` defaults to zero; a `capoutRate0` closer to 4-5 would be economically more plausible.
+- With the default fiscal closure the deficit is endogenous and widens as debt service accumulates
+  (-1.6% of GDP in 2017 to about -7% by 2030). `govbal_target = true` fixes the balance/GDP ratio
+  and lets the direct-tax multiplier `tdr` adjust instead.
+- A 50% tariff cut raises real GDP by 0.2-0.3% on impact; under the savings-driven closure the
+  lost revenue crowds out investment, so the gain turns into a small loss after a decade.
 
 ## 8. Decisions and assumptions
 

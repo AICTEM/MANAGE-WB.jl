@@ -11,7 +11,7 @@ function tottr(M::MModel, pay)
     elseif pay == S.gov
         return C.chitottr[S.gov] * V(M, :gdpmp)
     else   # enterprise: residual after taxes and savings
-        return V(M, :entry, pay) * (1 - V(M, :tcit, pay)) - V(M, :saventr, pay)
+        return V(M, :entry, pay) * (1 - V(M, :tdr) * V(M, :tcit, pay)) - V(M, :saventr, pay)
     end
 end
 
@@ -35,7 +35,7 @@ function tax_revenue(M::MModel)
     sales = sum(V(M, :tpaf, i) * V(M, :pa, i) * V(M, :xat, i) for i in C.iarm)
     imp = sum(V(M, :timp, i) * er * V(M, :pwm, i) * V(M, :xm, i) for i in C.iimp; init = 0.0)
     exp_ = sum(V(M, :texp, i) * V(M, :pe, i) * V(M, :xe, i) for i in C.iexp; init = 0.0)
-    dir = sum(V(M, :tpit, h) * V(M, :yh, h) for h in S.h) + sum(V(M, :tcit, e) * V(M, :entry, e) for e in S.entr; init = 0.0)
+    dir = V(M, :tdr) * (sum(V(M, :tpit, h) * V(M, :yh, h) for h in S.h) + sum(V(M, :tcit, e) * V(M, :entry, e) for e in S.entr; init = 0.0))
     return fac + prd + sales + imp + exp_ + dir
 end
 
@@ -47,14 +47,14 @@ function add_income!(M::MModel)
     for h in S.h
         yh = V(M, :yh, h); ydsp = V(M, :yhdsp, h); savh = V(M, :savh, h)
         eq!(M, "I_yh[$h]", yh - inst_income(M, h), yh)
-        eq!(M, "I_yhdsp[$h]", ydsp - (yh * (1 - V(M, :tpit, h)) - tottr(M, h)), ydsp)
+        eq!(M, "I_yhdsp[$h]", ydsp - (yh * (1 - V(M, :tdr) * V(M, :tpit, h)) - tottr(M, h)), ydsp)
         eq!(M, "I_savh[$h]", savh - V(M, :chims) * C.asav[h] * ydsp, savh)
         eq!(M, "I_yfh[$h]", V(M, :yf, h) - (ydsp - savh), V(M, :yf, h))
     end
     for e in S.entr
         ey = V(M, :entry, e); se = V(M, :saventr, e)
         eq!(M, "I_entry[$e]", ey - inst_income(M, e), ey)
-        eq!(M, "I_saventr[$e]", se - V(M, :chims) * C.asaventr[e] * ey * (1 - V(M, :tcit, e)), se)
+        eq!(M, "I_saventr[$e]", se - V(M, :chims) * C.asaventr[e] * ey * (1 - V(M, :tdr) * V(M, :tcit, e)), se)
     end
     ygov = V(M, :ygov); govbal = V(M, :govbal)
     eq!(M, "I_ygov", ygov - (tax_revenue(M) + inst_income(M, S.gov)), ygov)

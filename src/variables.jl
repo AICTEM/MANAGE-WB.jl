@@ -20,6 +20,8 @@ function add_variables!(M::MModel, closure::Closure)
     var!(M, :chil, (); start = 0.0, fixed = !closure.gdp_target)
     var!(M, :rgdptarget, (); start = C.gdp0, fixed = true)
     var!(M, :savfgdp, (); start = C.savfgdp0, fixed = true)
+    var!(M, :tdr, (); start = 1.0, fixed = !closure.govbal_target)          # direct-tax multiplier (GAMS tDr)
+    var!(M, :govbaltarget, (); start = C.govbal0 / C.gdp0, fixed = true)    # government balance / GDP target
     var!(M, :debtservice, (); start = C.misc["debtservice0"], fixed = true)
     var!(M, :kstock, (); start = C.kstock0, fixed = true)
     var!(M, :ror, (); start = C.ror0, fixed = true)

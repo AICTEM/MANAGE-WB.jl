@@ -23,10 +23,13 @@ include("eq_demand.jl")
 include("eq_income.jl")
 include("eq_factors.jl")
 include("eq_macro.jl")
+include("results.jl")
+include("dynamics.jl")
 
 export read_bridge, aggregate_sam, model_sets, ModelSets, SAM, Bridge, BridgeTable,
        pnest_spec, knest_spec, fmnest_spec, top_bundles, defpar, actpar, compar,
        calibrate, Calib, Tree, build_tree, calibrate_cde, cde_elasticities,
-       MModel, Closure, build_model, apply_closure!, solve!, residuals, max_residual, check_square, warmstart!, V
+       MModel, Closure, build_model, apply_closure!, solve!, residuals, max_residual, check_square, warmstart!, V, level, setfix!,
+       snapshot, macro_summary, write_results, wide, Drivers, drivers_from_bridge, run_dynamic!, DynResult, update_period!
 
 end # module

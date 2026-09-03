@@ -28,6 +28,7 @@ productivity shifter `chil` (baseline mode); otherwise `chil` is fixed and GDP i
 """
 Base.@kwdef struct Closure
     gdp_target::Bool = false
+    govbal_target::Bool = false     # fix the government balance (share of GDP) and free the direct-tax shifter tdr
 end
 
 # ---------------------------------------------------------------------------------------------
@@ -105,16 +106,19 @@ end
 Switch closure by fixing/unfixing instrument variables (MCP mode only; rebuild in NLP mode).
 """
 function apply_closure!(M::MModel, closure::Closure)
-    chil = V(M, :chil)
-    if closure.gdp_target
-        is_fixed(chil) && unfix(chil)
-    else
-        is_fixed(chil) || fix(chil, start_value(chil) === nothing ? 0.0 : value_or_start(chil); force = true)
-    end
+    swap!(v, free) = free ? (is_fixed(v) && unfix(v)) : (is_fixed(v) || fix(v, start_value(v); force = true))
+    swap!(V(M, :chil), closure.gdp_target)
+    swap!(V(M, :tdr), closure.govbal_target)
     return M
 end
 
-value_or_start(v::VariableRef) = has_values(owner_model(v)) ? value(v) : start_value(v)
+"Current level of a variable: solutions are copied into the start values after every solve."
+value_or_start(v::VariableRef) = start_value(v)
+
+"Fix a variable to `x` and make `x` its level (start value)."
+setfix!(v::VariableRef, x::Real) = (fix(v, x; force = true); set_start_value(v, x); v)
+setfix!(M::MModel, name::Symbol, key, x::Real) = setfix!(V(M, name, key), x)
+setfix!(M::MModel, name::Symbol, x::Real) = setfix!(V(M, name), x)
 
 # ---------------------------------------------------------------------------------------------
 # diagnostics
@@ -188,6 +192,7 @@ function solve!(M::MModel; solver::Symbol = (M.mode == :mcp ? :path : :ipopt), t
     if ok
         w = value(V(M, :walras)); g = value(V(M, :gdpmp))
         abs(w) > 1e-4 * g && @warn "Walras residual $w exceeds 0.01% of GDP $g"
+        warmstart!(M)
     else
         @warn "solve ended with status $st"
     end
@@ -196,12 +201,17 @@ end
 
 "Copy the current solution into the start values (warm start for the next period)."
 function warmstart!(M::MModel)
-    for v in all_variables(M.m)
-        is_fixed(v) && continue
-        set_start_value(v, value(v))
+    vars = [v for v in all_variables(M.m) if !is_fixed(v)]
+    vals = value.(vars)                       # query everything before modifying the model
+    for (v, x) in zip(vars, vals)
+        set_start_value(v, x)
     end
     return M
 end
+
+"Current level of a variable, e.g. `level(M, :gdpmp)` or `level(M, :xm, \"c-mvh\")`."
+level(M::MModel, name::Symbol, key) = start_value(V(M, name, key))
+level(M::MModel, name::Symbol) = start_value(V(M, name))
 
 "Value of variable group as a Dict (solution if available, else start values)."
 function values(M::MModel, name::Symbol)

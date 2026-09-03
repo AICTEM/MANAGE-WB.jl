@@ -1,0 +1,62 @@
+# MANAGE.jl
+
+A Julia translation of the essential **World Bank MANAGE-WB** recursive-dynamic CGE model
+(GAMS original: [worldbank/MANAGE-WB](https://github.com/worldbank/MANAGE-WB), documentation:
+Beyene, Britz, Christensen, Dudu and Galindev (2025), *The MANAGE-WB Applied General Equilibrium
+Model of the World Bank*, PRWP 11258).
+
+The model reads the same Excel **bridge file** as the GAMS model (SAM, sets, maps, flexible
+production / demand / factor-market nesting, elasticities), calibrates the benchmark, builds a
+square mixed complementarity problem in JuMP and solves it with PATH (or as a feasibility problem
+with Ipopt), and runs recursive-dynamic baselines and scenarios. It ships with the Algeria (DZA,
+2017, GTAP 11c POWER) dataset from the MANAGE-WB repository.
+
+See [PLAN.md](PLAN.md) for scope, equations, design decisions and the list of features that are
+deliberately left out (vintages, endogenous technical change, emissions, damages, margins, ...).
+
+## Quick start
+
+```bash
+julia --project=. -e 'using Pkg; Pkg.instantiate()'
+julia --project=. examples/02_static.jl            # benchmark replication + tariff shock (seconds)
+julia --project=. examples/03_baseline_dynamic.jl  # baseline 2018-2030 + scenario (~1 min)
+julia --project=. test/runtests.jl
+```
+
+```julia
+using MANAGE, CSV, DataFrames
+b  = read_bridge("data/DZA/BridgeFile_DZA.xlsx")
+un = CSV.read("data/DZA/unpop_DZA.csv", DataFrame)
+C  = calibrate(b; pop = 41_136_546)          # benchmark database
+M  = build_model(C)                           # JuMP MCP, 10,650 equations
+D  = drivers_from_bridge(b, C, un; lastyear = 2030)
+bau = run_dynamic!(M, D)                      # GDP-targeted baseline, endogenous labour productivity
+M2  = build_model(C)
+sim = run_dynamic!(M2, D; scenario = "tariff", baseline = bau,
+                   shock! = (M, y) -> y >= 2020 && foreach(i -> setfix!(M, :timp, i, 0.5 * C.timp[i]), C.iimp))
+sim.summary                                   # macro table by year; sim.results is long format
+```
+
+## Layout
+
+| Path | Content |
+|---|---|
+| `src/bridge.jl` | Generic reader of the bridge workbook driven by its `Layout` sheet |
+| `src/sam.jl` | Proto→model SAM aggregation, model sets |
+| `src/nests.jl` | Production (`pnest`), final-demand (`mapK`) and factor-market (`fmNest`) nest specs |
+| `src/calibration.jl`, `src/cde.jl` | Benchmark database `Calib`, pruned nest trees, CDE calibration |
+| `src/model.jl`, `src/variables.jl` | Model container, equation registry (`F ⟂ x`), closures, solve, diagnostics |
+| `src/eq_*.jl` | Equation blocks (production, trade, demand, income, factors, macro) with paper equation numbers |
+| `src/dynamics.jl`, `src/results.jl` | Recursive dynamics, drivers, long-format results |
+| `data/DZA/` | Bridge file plus GDP-growth, population and debt series extracted from the GDX files |
+| `tools/` | Scripts to build the open-source GDX library and convert GDX to CSV without GAMS |
+
+## Conventions
+
+- GAMS variable names are kept (`xfac`, `pxfac`, `xa`, `paf`, `xd`, `xm`, `xe`, `pd`, `pe`, `ps`,
+  `yh`, `ygov`, `savf`, `walras`, ...); labels are lower-case because GAMS labels are case-insensitive.
+- Every equation is registered with the variable it determines; fixing that variable deactivates
+  the equation (GAMS `.fx` semantics). Exogenous drivers and policy instruments are fixed variables
+  changed with `setfix!`, so the model is built once and re-solved in place.
+- Levels are read with `level(M, :name, key)`; solutions are copied into the start values after
+  each solve.

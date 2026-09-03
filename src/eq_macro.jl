@@ -27,5 +27,7 @@ function add_macro!(M::MModel)
     end
     # baseline: real GDP target reached by the labour productivity shifter
     eq!(M, "M_gdptarget", rgdp - V(M, :rgdptarget), V(M, :chil))
+    # alternative fiscal closure: government balance as a share of GDP reached by the direct-tax shifter
+    eq!(M, "M_govbaltarget", V(M, :govbal) - V(M, :govbaltarget) * gdp, V(M, :tdr))
     return M
 end
