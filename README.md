@@ -9,7 +9,8 @@ The model reads the same Excel **bridge file** as the GAMS model (SAM, sets, map
 production / demand / factor-market nesting, elasticities), calibrates the benchmark, builds a
 square mixed complementarity problem in JuMP and solves it with PATH (or as a feasibility problem
 with Ipopt), and runs recursive-dynamic baselines and scenarios. It ships with the Algeria (DZA,
-2017, GTAP 11c POWER) dataset from the MANAGE-WB repository.
+2017, GTAP 11c POWER) dataset from the MANAGE-WB repository and a Ghana (GHA, 2011) dataset built
+from GTAP 9.
 
 Greenhouse-gas emissions (by commodity use, factor use and output, from the GTAP 9 satellite
 accounts scaled to the CAIT inventory) and a carbon tax or emission ceiling are available as an
@@ -24,6 +25,7 @@ deliberately left out (vintages, endogenous technical change, land-use change, M
 julia --project=. -e 'using Pkg; Pkg.instantiate()'
 julia --project=. examples/02_static.jl            # benchmark replication + tariff shock (seconds)
 julia --project=. examples/03_baseline_dynamic.jl  # baseline 2018-2030 + scenario (~1 min)
+julia --project=. examples/06_carbon_tax.jl        # emissions, carbon tax, emission ceiling, dynamic tax path (~2 min)
 julia --project=. test/runtests.jl
 ```
 
@@ -50,7 +52,19 @@ setfix!(M, :temid0, carbon_tax_rate(C, 30.0))     # 30 USD/tCO2e on all gases an
 solve!(M); level(M, :emighg); emissions_table(M)
 apply_closure!(M, Closure(ghg_ceiling = true))    # or: fix emissions, tax endogenous
 setfix!(M, :ghgtarget, 0.8 * C.ghg0); solve!(M); level(M, :temid0)
+# dynamic: tax path rising to 60 USD/t, or a cap at 80% of the baseline from 2020 (tax endogenous)
+ctax = run_dynamic!(build_model(C), D; scenario = "ctax", baseline = bau,
+                    shock! = (M, y) -> setfix!(M, :temid0, carbon_tax_rate(C, 60.0 * (y - 2017) / 13)))
+cap  = run_dynamic!(build_model(C), D; scenario = "cap", baseline = bau, ghg_ceiling = true,
+                    shock! = (M, y) -> setfix!(M, :ghgtarget, (y < 2020 ? 1.0 : 0.8) * bau.summary.ghg[y - 2016]))
+ctax.summary.ghg, cap.summary.ctax             # emissions (Mt CO2e) and carbon tax by year
 ```
+
+Emissions are in Mt CO2e (CO2, CH4, N2O, F-gases). `temid0` is the tax in model currency per Mt,
+i.e. USD/tCO2e × SAM scale for the shipped datasets (`carbon_tax_rate` does the conversion).
+Algeria is not a GTAP 9 region, so its emissions use the "Rest of North Africa" structure scaled to
+Algeria's CAIT inventory; Ghana's are native. Land-use change, MACC abatement and revenue-recycling
+rules are not implemented.
 
 ## Other GTAP 9 regions
 
@@ -76,7 +90,7 @@ julia --project=. tools/gtap_emissions.jl DZA XNF   # Algeria: GTAP 9 proxy regi
 | `src/eq_*.jl` | Equation blocks (production, trade, demand, income, factors, macro) with paper equation numbers |
 | `src/emissions.jl` | Emission data mapping and calibration, emission equations, carbon tax and ceiling closure |
 | `src/dynamics.jl`, `src/results.jl` | Recursive dynamics, drivers, long-format results |
-| `data/DZA/` | Bridge file plus GDP-growth, population and debt series extracted from the GDX files |
+| `data/DZA/`, `data/GHA/` | Bridge file plus GDP-growth, population and debt series, GTAP 9 emissions and CAIT inventory extracted from the GDX files |
 | `tools/` | GDX library build/convert scripts, `gtap_to_bridge.jl` (GTAP 9 → bridge file), `gtap_emissions.jl` (GTAP 9 emissions + CAIT inventory) |
 | `docs/equations.md` | Equation-by-equation map between the GAMS model and this code |
 
