@@ -2,8 +2,8 @@
 # commodity supply (eqs. 18-21). GAMS equations: e_xfac, e_pxfac, e_pxfacInd, e_pap,
 # e_pxfac_preTax, e_px, e_pp, e_x, e_xp, e_p, e_xs.
 
-"Purchaser price of commodity `i` for Armington agent `ag`: paf = (1 + tpaf) pa (eq. 142)."
-paf(M::MModel, i, ag) = (1 + V(M, :tpaf, i)) * V(M, :pa, i)
+"Purchaser price of commodity `i` for Armington agent `ag`: paf = (1 + tpaf) pa + emission taxes (eq. 142)."
+paf(M::MModel, i, ag) = (1 + V(M, :tpaf, i)) * V(M, :pa, i) + emitax_comm(M, i, ag)
 
 "Input-augmenting productivity of node `n` in activity `a` (eq. 10, collapsed)."
 function lambda(M::MModel, n, a)
@@ -64,11 +64,11 @@ function add_production!(M::MModel)
             if haskey(C.xa0, (n, a))
                 eq!(M, "P_pap[$n,$a]", P(n) - paf(M, n, a), P(n))
             else
-                eq!(M, "P_pxfac_pretax[$n,$a]", P(n) - V(M, :pxfacpre, (n, a)) * (1 + V(M, :tfac, (a, n))), P(n))
+                eq!(M, "P_pxfac_pretax[$n,$a]", P(n) - (V(M, :pxfacpre, (n, a)) * (1 + V(M, :tfac, (a, n))) + emitax_fac(M, n, a)), P(n))
             end
         end
-        # output price (eq. 12): pp = (1 + tprd + tpsb) px, px = pxfac[top]
-        eq!(M, "P_pp[$a]", V(M, :pp, a) - (1 + V(M, :tprd, a) + V(M, :tpsb, a)) * P(t.top), V(M, :pp, a))
+        # output price (eq. 12): pp = (1 + tprd + tpsb) px + emission taxes on output, px = pxfac[top]
+        eq!(M, "P_pp[$a]", V(M, :pp, a) - ((1 + V(M, :tprd, a) + V(M, :tpsb, a)) * P(t.top) + emitax_xp(M, a)), V(M, :pp, a))
     end
     return M
 end

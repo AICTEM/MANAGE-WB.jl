@@ -107,10 +107,10 @@ Returns a `DynResult` with the long-format results and the macro summary per yea
 """
 function run_dynamic!(M::MModel, D::Drivers; scenario::AbstractString = "bau", baseline = nothing,
                       shock! = nothing, solver::Symbol = :path, verbose::Bool = true, tol = 1e-8,
-                      govbal_target::Bool = false)
+                      govbal_target::Bool = false, ghg_ceiling::Bool = false)
     C = M.C
     isbase = baseline === nothing
-    apply_closure!(M, Closure(gdp_target = isbase, govbal_target = govbal_target))
+    apply_closure!(M, Closure(gdp_target = isbase, govbal_target = govbal_target, ghg_ceiling = ghg_ceiling))
     st = DynState(debtstk_dom = C.debtstk0["dom"], debtstk_for = C.debtstk0["for"])
     rows = DataFrame[]; summ = NamedTuple[]
     M.year = C.year0
@@ -123,9 +123,10 @@ function run_dynamic!(M::MModel, D::Drivers; scenario::AbstractString = "bau", b
         status in (MOI.LOCALLY_SOLVED, MOI.OPTIMAL) || error("year $y: solve failed with status $status")
         isbase && (st.chil_path[y] = start_value(V(M, :chil)))
         s = macro_summary(M)
-        verbose && @printf("%s %d: rGDP %.3f (%.2f%%)  pGDP %.4f  C %.2f  I %.2f  X %.2f  M %.2f  govbal %.2f  chil %.4f  walras %.1e\n",
+        verbose && @printf("%s %d: rGDP %.3f (%.2f%%)  pGDP %.4f  C %.2f  I %.2f  X %.2f  M %.2f  govbal %.2f  chil %.4f  walras %.1e%s\n",
                            scenario, y, s.rgdpmp, 100 * (s.rgdpmp / summ[end].rgdpmp - 1), s.pgdpmp, s.consumption, s.investment,
-                           s.exports, s.imports, s.govbal, s.chil, s.walras)
+                           s.exports, s.imports, s.govbal, s.chil, s.walras,
+                           hasemi(C) ? @sprintf("  GHG %.2f  ctax %.4g", s.ghg, s.ctax) : "")
         push!(rows, snapshot(M, scenario, y)); push!(summ, s)
     end
     return DynResult(scenario, vcat(rows...), DataFrame(summ), isbase ? st.chil_path : baseline.chil)

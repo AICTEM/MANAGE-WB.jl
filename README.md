@@ -11,8 +11,12 @@ square mixed complementarity problem in JuMP and solves it with PATH (or as a fe
 with Ipopt), and runs recursive-dynamic baselines and scenarios. It ships with the Algeria (DZA,
 2017, GTAP 11c POWER) dataset from the MANAGE-WB repository.
 
+Greenhouse-gas emissions (by commodity use, factor use and output, from the GTAP 9 satellite
+accounts scaled to the CAIT inventory) and a carbon tax or emission ceiling are available as an
+add-on (`calibrate_emissions!`, `examples/06_carbon_tax.jl`).
+
 See [PLAN.md](PLAN.md) for scope, equations, design decisions and the list of features that are
-deliberately left out (vintages, endogenous technical change, emissions, damages, margins, ...).
+deliberately left out (vintages, endogenous technical change, land-use change, MACC, damages, margins, ...).
 
 ## Quick start
 
@@ -37,6 +41,17 @@ sim = run_dynamic!(M2, D; scenario = "tariff", baseline = bau,
 sim.summary                                   # macro table by year; sim.results is long format
 ```
 
+Emissions and a carbon tax (data from `tools/gtap_emissions.jl`, already in `data/DZA` and `data/GHA`):
+
+```julia
+calibrate_emissions!(C, b; data = "data/DZA/emissions_DZA.csv", inventory = "data/DZA/ghg_inventory_DZA.csv")
+M = build_model(C)
+setfix!(M, :temid0, carbon_tax_rate(C, 30.0))     # 30 USD/tCO2e on all gases and emitters
+solve!(M); level(M, :emighg); emissions_table(M)
+apply_closure!(M, Closure(ghg_ceiling = true))    # or: fix emissions, tax endogenous
+setfix!(M, :ghgtarget, 0.8 * C.ghg0); solve!(M); level(M, :temid0)
+```
+
 ## Other GTAP 9 regions
 
 `tools/gtap_to_bridge.jl REG` builds a bridge file for any GTAP 9 region from the database shipped
@@ -45,6 +60,8 @@ with the GAMS model (needs the GDX tools from `tools/build_gdx.sh`):
 ```bash
 julia --project=. tools/gtap_to_bridge.jl GHA      # → data/GHA/BridgeFile_GHA.xlsx + population/GDP CSVs
 julia --project=. examples/05_ghana.jl              # benchmark, tariff shock, 2012-2020 baseline
+julia --project=. tools/gtap_emissions.jl GHA       # → data/GHA/emissions_GHA.csv + ghg_inventory_GHA.csv
+julia --project=. tools/gtap_emissions.jl DZA XNF   # Algeria: GTAP 9 proxy region, scaled to the DZA inventory
 ```
 
 ## Layout
@@ -57,9 +74,10 @@ julia --project=. examples/05_ghana.jl              # benchmark, tariff shock, 2
 | `src/calibration.jl`, `src/cde.jl` | Benchmark database `Calib`, pruned nest trees, CDE calibration |
 | `src/model.jl`, `src/variables.jl` | Model container, equation registry (`F ⟂ x`), closures, solve, diagnostics |
 | `src/eq_*.jl` | Equation blocks (production, trade, demand, income, factors, macro) with paper equation numbers |
+| `src/emissions.jl` | Emission data mapping and calibration, emission equations, carbon tax and ceiling closure |
 | `src/dynamics.jl`, `src/results.jl` | Recursive dynamics, drivers, long-format results |
 | `data/DZA/` | Bridge file plus GDP-growth, population and debt series extracted from the GDX files |
-| `tools/` | GDX library build/convert scripts, `gtap_to_bridge.jl` (GTAP 9 → bridge file) |
+| `tools/` | GDX library build/convert scripts, `gtap_to_bridge.jl` (GTAP 9 → bridge file), `gtap_emissions.jl` (GTAP 9 emissions + CAIT inventory) |
 | `docs/equations.md` | Equation-by-equation map between the GAMS model and this code |
 
 ## Conventions

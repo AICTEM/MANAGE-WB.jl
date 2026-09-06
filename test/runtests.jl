@@ -110,6 +110,84 @@ end
     @test abs(level(Mg, :walras)) < 1e-6
 end
 
+@testset "emissions and carbon tax" begin
+    Ce = calibrate(b; pop = pop)
+    calibrate_emissions!(Ce, b; data = joinpath(DD, "emissions_DZA.csv"), inventory = joinpath(DD, "ghg_inventory_DZA.csv"))
+    @test hasemi(Ce) && Ce.em == ["ch4", "co2", "f-gas", "n2o"]
+    inv = Ce.misc["emi_inventory"]                       # totals by gas match the CAIT inventory of the base year
+    @test Ce.misc["emi_inventory_year"] == 2017
+    for em in ("co2", "ch4", "n2o"); @test isapprox(Ce.emitot0[em], inv[em]; rtol = 1e-6); end
+    @test isapprox(Ce.ghg0, sum(Base.values(Ce.emitot0)); rtol = 1e-12)
+    # coefficients reproduce the benchmark emissions
+    @test all(isapprox(Ce.rhoemi[k] * Ce.xa0[(k[2], k[3])], v; rtol = 1e-10) for (k, v) in Ce.emicomm0)
+    M = build_model(Ce)
+    @test check_square(M; verbose = false)
+    r, _ = max_residual(M)
+    @test abs(r) < 1e-6
+    st = solve!(M)
+    @test st in (MOI.LOCALLY_SOLVED, MOI.OPTIMAL)
+    @test isapprox(level(M, :emighg), Ce.ghg0; rtol = 1e-8)
+    # carbon tax of 30 USD/t: emissions fall, revenue = tax × emissions, budget balance closes
+    tax = carbon_tax_rate(Ce, 30.0)
+    @test tax == 0.03                                     # SAM in million USD scaled to billions
+    setfix!(M, :temid0, tax)
+    st = solve!(M)
+    @test st in (MOI.LOCALLY_SOLVED, MOI.OPTIMAL)
+    @test abs(level(M, :walras)) < 1e-6
+    ghg1 = level(M, :emighg)
+    @test ghg1 < 0.9 * Ce.ghg0
+    rev = sum(level(M, :temi, k) * level(M, :emiseca, k) for k in Ce.emiflag)
+    @test isapprox(rev, tax * ghg1; rtol = 1e-8)
+    @test isapprox(JuMP.value(start_value, MANAGE.emission_tax_revenue(M)), rev; rtol = 1e-8)   # revenue term in ygov
+    @test level(M, :ygov) > Ce.ygov0                      # net of the erosion of other tax bases
+    et = emissions_table(M)
+    @test isapprox(sum(et.ghg), ghg1; rtol = 1e-8) && all(isapprox.(et.temi, tax; atol = 1e-8))
+    # emission ceiling closure: fixing GHG at the taxed level recovers the tax
+    setfix!(M, :temid0, 0.0)
+    apply_closure!(M, Closure(ghg_ceiling = true)); setfix!(M, :ghgtarget, ghg1)
+    st = solve!(M)
+    @test st in (MOI.LOCALLY_SOLVED, MOI.OPTIMAL)
+    @test isapprox(level(M, :temid0), tax; atol = 1e-8)
+    # homogeneity: the tax is nominal and scales with the numeraire
+    rgdp1 = level(M, :rgdpmp)
+    apply_closure!(M, Closure()); setfix!(M, :temid0, 2tax); setfix!(M, :er, 2.0)
+    for ins in MANAGE.inst(S); setfix!(M, :debtpay, ins, 2 * Ce.debtpay0[ins]); end
+    setfix!(M, :debtservice, 2 * Ce.misc["debtservice0"])
+    st = solve!(M)
+    @test st in (MOI.LOCALLY_SOLVED, MOI.OPTIMAL)
+    @test isapprox(level(M, :emighg), ghg1; rtol = 1e-6) && isapprox(level(M, :rgdpmp), rgdp1; rtol = 1e-6)
+    # dynamics: a carbon-tax path lowers emissions relative to the baseline; the ceiling closure hits its target
+    D = drivers_from_bridge(b, Ce, unpop; lastyear = 2020)
+    Mb = build_model(Ce); bau = run_dynamic!(Mb, D; verbose = false)
+    @test all(isfinite, bau.summary.ghg) && bau.summary.ghg[end] > bau.summary.ghg[1]
+    Mt = build_model(Ce)
+    sim = run_dynamic!(Mt, D; scenario = "ctax", baseline = bau, verbose = false,
+                       shock! = (M, y) -> setfix!(M, :temid0, carbon_tax_rate(Ce, 10.0 * (y - 2017))))
+    @test all(sim.summary.ghg[2:end] .< bau.summary.ghg[2:end])
+    @test sim.summary.ctax[end] == carbon_tax_rate(Ce, 30.0)
+    Mc = build_model(Ce)
+    cap = run_dynamic!(Mc, D; scenario = "cap", baseline = bau, verbose = false, ghg_ceiling = true,
+                       shock! = (M, y) -> setfix!(M, :ghgtarget, 0.9 * bau.summary.ghg[y - 2016]))
+    @test all(isapprox.(cap.summary.ghg[2:end], 0.9 .* bau.summary.ghg[2:end]; rtol = 1e-8))
+    @test all(cap.summary.ctax[2:end] .> 0)
+end
+
+@testset "Ghana emissions" begin
+    bg = read_bridge(joinpath(@__DIR__, "..", "data", "GHA", "BridgeFile_GHA.xlsx"))
+    Cg = calibrate(bg; pop = 25_000_000)
+    calibrate_emissions!(Cg, bg; data = joinpath(@__DIR__, "..", "data", "GHA", "emissions_GHA.csv"),
+                         inventory = joinpath(@__DIR__, "..", "data", "GHA", "ghg_inventory_GHA.csv"))
+    @test Cg.misc["emi_inventory_year"] == 2011
+    @test sum(Base.values(Cg.misc["emi_unallocated"])) < 1e-4 * Cg.ghg0   # GTAP 9 cells match the SAM (up to cleaned cells)
+    @test isapprox(Cg.emitot0["co2"], Cg.misc["emi_inventory"]["co2"]; rtol = 1e-6)
+    Mg = build_model(Cg)
+    r, _ = max_residual(Mg)
+    @test abs(r) < 1e-5
+    st = solve!(Mg)
+    @test st in (MOI.LOCALLY_SOLVED, MOI.OPTIMAL)
+    @test isapprox(level(Mg, :emighg), Cg.ghg0; rtol = 1e-6)
+end
+
 @testset "government balance closure" begin
     M = build_model(C; mode = :mcp, closure = Closure(govbal_target = true))
     for i in C.iimp; setfix!(M, :timp, i, 0.5 * C.timp[i]); end

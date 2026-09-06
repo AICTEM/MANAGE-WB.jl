@@ -69,6 +69,13 @@ tutorial's integer-position SAM arithmetic, the CGE repo's hard-coded Excel cell
   57 sectors, all standard arrays) is readable this way, which makes a Julia port of the GTAP→SAM
   builder possible later (Section 9).
 - Bridge file is read directly with `XLSX.jl`; sheet locations come from its own `Layout` sheet.
+- **Emissions:** `gtapData9.gdx` carries the GTAP 9 emission satellite accounts (CO2 from fuel
+  combustion by user, non-CO2 by input, endowment and output; the air-pollutant arrays are empty),
+  `dat/ghg.gdx` the CAIT/UNFCCC inventories by category, gas and year for 228 countries.
+  `tools/gtap_emissions.jl` extracts both to `data/<REG>/emissions_<REG>.csv` and
+  `ghg_inventory_<REG>.csv`. Algeria is not a GTAP 9 region: its emissions use the "Rest of North
+  Africa" (XNF) structure scaled to the DZA inventory. The non-CO2 arrays are in Mt of gas (the
+  inventory scaling factors come out at the AR4 GWPs), so the tool converts with GWP 25 / 298.
 
 ## 3. The essential model (equations to implement)
 
@@ -156,6 +163,16 @@ imports, `GDPmp`, `rGDPmp`, `pGDPmp` at base-year prices; (219) `rshrGDP[gov]`, 
 `kStock0 = capoutRate0·GDP0`, `ror0 = kapS0/kStock0`. Labour stocks grow with working-age population
 (UN cohort `P1564`), population by household with total population, ROW transfers and government
 debt service updated, productivity from the baseline solve. (249) unemployment is reporting only.
+
+### 3.9 Emissions accounting and carbon tax (added after the essential model)
+(230-232) `emiComm[em,i,aa] = emical·ρ[em,i,aa]·xa[i,aa]`, `emiFact[em,fp,a] = emical·ρ·xfac[fp,a]`,
+`emiXP[em,a] = emical·ρ·xp[a]`; (234, 236, 240) sums by agent, gas and in CO2e. (137) specific tax
+`tEmi[em,aa] = tEmi0[em,aa] + tEmiD0` entering (142) `paf`, (191) factor user cost and (12) `pp`
+additively; revenue (47-48) in government income. Ceiling closure: `emiGHG` fixed, `tEmiD0` free.
+Data: GTAP 9 satellite accounts (`MDF/MIF/MDP/MIP/MDG/MIG`, `NC_*_CEQ`) mapped to model accounts
+through `mapcGTAP`/`mapaGTAP` and distributed over SAM flows, scaled by gas to the CAIT inventory
+(`ghg.gdx`). Not included: land-use change and land cover (233, 237-239), air pollution (242-247),
+MACC, participation shares `p_phiEmi`, the Mtoe re-pricing of energy quantities, damages.
 
 ## 4. Julia architecture
 
@@ -245,6 +262,7 @@ savings negative for DZA); `debt` account: `g→debt` new borrowing, `debt→g` 
 - [x] Phase 5 — Dynamics: capital/labour/population/debt updates, baseline hits GDP targets to 1e-7, scenario vs BaU (`examples/03_baseline_dynamic.jl`).
 - [x] Phase 6 — Results and docs: long-format results, macro/sector/trade tables, README, CLAUDE.md, `docs/equations.md` (GAMS ↔ Julia map).
 - [x] Phase 7 — Second dataset: `tools/gtap_to_bridge.jl` builds a bridge file for any GTAP 9 region from `gtapData9.gdx` (core of `gtapSamV6.gms`); Ghana (`data/GHA`, 57 sectors, 2011) replicates its benchmark, solves shocks and a 2012-2020 baseline (`examples/05_ghana.jl`).
+- [x] Phase 8 — Emissions and carbon tax (branch `emissions`): `src/emissions.jl`, `tools/gtap_emissions.jl`, DZA and GHA emission data; benchmark replication with emissions, 30 USD/t tax (DZA GHG −16%, GHA −17%), revenue identity, ceiling closure recovers the tax, homogeneity, dynamic tax path and cap (`examples/06_carbon_tax.jl`).
 
 ## 7b. Findings from the DZA runs
 
@@ -274,8 +292,12 @@ savings negative for DZA); `debt` account: `g→debt` new borrowing, `debt→g` 
 - Vintages: single vintage (`old`) throughout; the `v` index is dropped from containers.
 - Fund market, government debt CET and endogenous interest rate: replaced by the standard
   savings-driven investment identity; debt stock is a between-period accounting update.
-- Margins, stock changes, emissions, climate damages, air pollution: off (parameters zero), but the
-  price equations are written so `tmg`, `delst` and emission-tax terms can be added later.
+- Margins, stock changes, climate damages, air pollution: off (parameters zero), but the price
+  equations are written so `tmg` and `delst` terms can be added later.
+- Emissions (Section 3.9): coefficients per unit of value flow at benchmark prices (no Mtoe
+  re-pricing); GTAP totals scaled to the CAIT inventory by gas, not by inventory category (the GAMS
+  allocation NLP); the carbon tax is `temid0` in model currency per Mt (`carbon_tax_rate` converts
+  a price per tonne); all emitters participate (`p_phiEmi = 1`).
 - Factor supply short-run elasticities (`*Short`) and intensive-margin elasticities: ignored.
 - Household population: single household, total population from UN data.
 - `t-stx` is treated as an agent-uniform Armington sales tax (that is how it enters the DZA SAM).
@@ -284,7 +306,8 @@ savings negative for DZA); `debt` account: `g→debt` new borrowing, `debt→g` 
 
 Vintage capital and disinvestment schedule (169-178); endogenous technical progress (179-190);
 forward-looking rolling window and stock changes; twists (8-9); trade and transport margins;
-emissions and land-cover module, carbon taxes, MACC; climate-change damages and IEC damages;
+land-use-change emissions and the land-cover module, MACC, emission-tax revenue recycling rules;
+climate-change damages and IEC damages;
 fiscal-responsibility rule (221-223); alternative foreign-savings closures (195-200); air pollution;
 sensitivity (LHS) and stochastic (Monte Carlo) drivers; SAM estimation (`SAMest.gms`); the GUI;
 CCDR shock templates; power-mix targeting; energy-efficiency projections.

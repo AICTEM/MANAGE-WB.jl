@@ -8,19 +8,20 @@ All variable values as rows `(scenario, year, variable, idx1, idx2, value)`.
 function snapshot(M::MModel, scenario::AbstractString, year::Integer)
     n = sum(length(g) for g in Base.values(M.v))
     sc = Vector{String}(undef, n); yr = Vector{Int}(undef, n); nm = Vector{String}(undef, n)
-    i1 = Vector{String}(undef, n); i2 = Vector{String}(undef, n); val = Vector{Float64}(undef, n)
+    i1 = Vector{String}(undef, n); i2 = Vector{String}(undef, n); i3 = Vector{String}(undef, n); val = Vector{Float64}(undef, n)
     k = 0
     for (name, g) in M.v, (key, v) in g
         k += 1
         sc[k] = scenario; yr[k] = year; nm[k] = string(name)
         if key isa Tuple
             i1[k] = length(key) >= 1 ? string(key[1]) : ""; i2[k] = length(key) >= 2 ? string(key[2]) : ""
+            i3[k] = length(key) >= 3 ? string(key[3]) : ""
         else
-            i1[k] = string(key); i2[k] = ""
+            i1[k] = string(key); i2[k] = ""; i3[k] = ""
         end
         val[k] = value_or_start(v)
     end
-    return DataFrame(scenario = sc, year = yr, variable = nm, idx1 = i1, idx2 = i2, value = val)
+    return DataFrame(scenario = sc, year = yr, variable = nm, idx1 = i1, idx2 = i2, idx3 = i3, value = val)
 end
 
 "Key macro indicators of the current solution as a NamedTuple."
@@ -34,7 +35,8 @@ function macro_summary(M::MModel)
             investment = val(V(M, :xfd, S.inv)), exports = exports, imports = imports,
             govbal = val(V(M, :govbal)), savf = val(V(M, :savf)), kstock = val(V(M, :kstock)),
             chil = val(V(M, :chil)), walras = val(V(M, :walras)),
-            utility = sum(val(V(M, :uh, h)) for h in S.h) / length(S.h))
+            utility = sum(val(V(M, :uh, h)) for h in S.h) / length(S.h),
+            ghg = hasemi(C) ? val(V(M, :emighg)) : NaN, ctax = hasemi(C) ? val(V(M, :temid0)) : NaN)
 end
 
 "Write a long-format results DataFrame to CSV."

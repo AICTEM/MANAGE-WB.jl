@@ -196,6 +196,17 @@ Base.@kwdef mutable struct Calib
     kaps0::Float64 = 0.0; kstock0::Float64 = 0.0; ror0::Float64 = 1.0
     depra::Dict{String, Float64} = Dict(); depr0::Float64 = 0.04; phipcinv::Float64 = 0.75
     debtstk0::Dict{String, Float64} = Dict(); debtint::Dict{String, Float64} = Dict(); rdebt::Dict{String, Float64} = Dict()
+    # emissions (Mt CO2e; empty unless `calibrate_emissions!` was called)
+    em::Vector{String} = String[]
+    emicomm0::Dict{Tuple{String, String, String}, Float64} = Dict()   # (em, i, aa) commodity-use emissions
+    emifact0::Dict{Tuple{String, String, String}, Float64} = Dict()   # (em, fp, a) factor-use emissions
+    emixp0::Dict{Tuple{String, String}, Float64} = Dict()             # (em, a) output-linked emissions
+    rhoemi::Dict{Tuple{String, String, String}, Float64} = Dict()     # emissions per unit of xa
+    rhoemifac::Dict{Tuple{String, String, String}, Float64} = Dict()  # per unit of xfac
+    rhoemixp::Dict{Tuple{String, String}, Float64} = Dict()           # per unit of xp
+    emitot0::Dict{String, Float64} = Dict()
+    emiflag::Set{Tuple{String, String}} = Set()                       # (em, aa) with emissions
+    ghg0::Float64 = 0.0
     misc::Dict{String, Any} = Dict()
 end
 

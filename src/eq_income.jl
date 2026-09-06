@@ -27,7 +27,7 @@ function inst_income(M::MModel, ins)
     return ex
 end
 
-"Government tax revenue by stream (eqs. 37-48)."
+"Government tax revenue by stream (eqs. 37-48, including emission taxes)."
 function tax_revenue(M::MModel)
     C = M.C; S = C.S; er = V(M, :er)
     fac = sum(V(M, :tfac, (a, f)) * V(M, :pxfacpre, (f, a)) * V(M, :xfac, (f, a)) for a in S.a, f in S.fp if haskey(C.tfac, (a, f)))
@@ -36,7 +36,7 @@ function tax_revenue(M::MModel)
     imp = sum(V(M, :timp, i) * er * V(M, :pwm, i) * V(M, :xm, i) for i in C.iimp; init = 0.0)
     exp_ = sum(V(M, :texp, i) * V(M, :pe, i) * V(M, :xe, i) for i in C.iexp; init = 0.0)
     dir = V(M, :tdr) * (sum(V(M, :tpit, h) * V(M, :yh, h) for h in S.h) + sum(V(M, :tcit, e) * V(M, :entry, e) for e in S.entr; init = 0.0))
-    return fac + prd + sales + imp + exp_ + dir
+    return fac + prd + sales + imp + exp_ + dir + emission_tax_revenue(M)
 end
 
 function add_income!(M::MModel)

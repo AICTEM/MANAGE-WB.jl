@@ -13,18 +13,18 @@ variable each equation is paired with (the variable that is dropped from the sys
 | 2 | `e_pxfac` | `P_<a>_p[n]` | `pxfac[n,a]` | CES price aggregator |
 | 4, 5 | `e_pxfac` / `e_pxfacInd` | `P_<a>_pind[n]`, `P_<a>_p[n]` | `pxfacind`, `pxfac` | additive nests |
 | 6 | `e_xap` | — | — | `xa[i,a]` is the leaf `xfac[i,a]` itself |
-| 7 | `e_pap` | `P_pap[i,a]` | `pxfac[i,a]` | `pxfac = paf = (1+tpaf) pa` |
+| 7 | `e_pap` | `P_pap[i,a]` | `pxfac[i,a]` | `pxfac = paf = (1+tpaf) pa + Σ_em temi·emical·ρ` |
 | 8-9 | `e_twist`, `e_shrxFac` | — | | twists not implemented |
 | 10 | `e_lambdaXfac` | `lambda(M,n,a)` expression | | `lamf[n]·lama[a]·(1+chil)[n∈l]` |
 | 11 | `e_px` | (identity) | | `px = pxfac[f-top,a]`, `xp = xfac[f-top,a]` |
-| 12 | `e_pp` | `P_pp[a]` | `pp[a]` | no emission tax term |
+| 12 | `e_pp` | `P_pp[a]` | `pp[a]` | `(1+tprd+tpsb) px` + output-linked emission taxes |
 | 13-17 | yield, diff. labour productivity, land/natres/cap productivity | — | | |
 | 18 | `e_x` | `S_x[a,i]` | `x[a,i]` | CET or law of one price |
 | 19 | `e_xp` | `S_xp[a]` | `xfac[f-top,a]` | zero-profit closes activity output |
 | 20 | `e_p` | `S_p[a,i]` | `p[a,i]` | CES over producers or homogeneous |
 | 21 | `e_xs` | `S_xs[i]` | `xs[i]` | |
 | 22-25 | additive supply CES, `e_elecMix` | — | | |
-| 191 | `e_pxfac_preTax` | `P_pxfac_pretax[fp,a]` | `pxfac[fp,a]` | `pxfac = pxfacpre (1+tfac)` |
+| 191 | `e_pxfac_preTax` | `P_pxfac_pretax[fp,a]` | `pxfac[fp,a]` | `pxfac = pxfacpre (1+tfac)` + factor-linked emission taxes |
 
 ## Income (`src/eq_income.jl`)
 
@@ -47,6 +47,7 @@ variable each equation is paired with (the variable that is dropped from the sys
 | 62-87 | fund market, interest rate, debt stocks | — | | replaced by between-period debt accounting in `dynamics.jl` |
 | 88 | `e_inv` | `I_inv` | `xfd[inv]` | `yf[inv] = savH + savEntr + govbal + er·savf` |
 | 89-92 | demography | drivers | | population from UN data |
+| 47-48 | `e_ygEmi`, `e_ygEmiXP` | `emission_tax_revenue(M)` expression in `tax_revenue` | | `Σ temi·emicomm + Σ temi·(emifact + emixp)` |
 
 ## Demand (`src/eq_demand.jl`)
 
@@ -113,3 +114,25 @@ variable each equation is paired with (the variable that is dropped from the sys
 | fiscal | `tDr` | `M_govbaltarget` | `tdr` | active when `tdr` is free |
 | 248 | `e_kstock` | `update_period!` | | between periods |
 | 249-253 | unemployment, sector shares, intensities | — | | reporting |
+
+## Emissions and carbon tax (`src/emissions.jl`)
+
+Active only after `calibrate_emissions!` (data from `tools/gtap_emissions.jl`). All gases are in
+Mt CO2e, so `p_emiConv` is 1 and `emighg` is the plain sum over gases.
+
+| Paper | GAMS | Julia | Paired with | Notes |
+|---|---|---|---|---|
+| 137 | `e_tEmi` | `E_temi[em,aa]` | `temi[em,aa]` | `temi = temi0[em,aa] + temid0`; multiplicative shifters and `tEmiD1/D2` dropped |
+| 138 | `e_rtEmi` | — | | real tax is reporting only |
+| 230 | `e_emiComm` | `E_emicomm[em,i,aa]` | `emicomm[em,i,aa]` | `emical·ρ·xa`; `xa` is the `xfac` leaf for activities |
+| 231 | `e_emiFact` | `E_emifact[em,fp,a]` | `emifact[em,fp,a]` | land and capital in agriculture |
+| 232 | `e_emiProd` | `E_emixp[em,a]` | `emixp[em,a]` | process emissions per unit of `xp` |
+| 233 | `e_emiLUCF` | — | | land-use change not implemented |
+| 234 | `e_emiSecA` | `E_emiseca[em,aa]` | `emiseca[em,aa]` | |
+| 235 | `e_emiInv` | — | | inventory categories: only totals by gas are matched at calibration |
+| 236 | `e_emiTot` | `E_emitot[em]` | `emitot[em]` | |
+| 237-239 | `e_dCarbon`, `e_lCovArea`, `e_builtupArea` | — | | land cover not implemented |
+| 240 | `e_emiGHG` | `E_emighg` | `emighg` | |
+| 241 | `e_emiInt` | — | | reporting |
+| ceiling | `emiGHG.fx`, `tEmiD0` free (`GHGMitigation.inc`) | `E_ghgceiling` | `temid0` | active under `Closure(ghg_ceiling = true)`; `ghgtarget` fixed |
+| 242-247 | air pollution, MACC | — | | |

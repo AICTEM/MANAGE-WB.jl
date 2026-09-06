@@ -30,6 +30,7 @@ productivity shifter `chil` (baseline mode); otherwise `chil` is fixed and GDP i
 Base.@kwdef struct Closure
     gdp_target::Bool = false
     govbal_target::Bool = false     # fix the government balance (share of GDP) and free the direct-tax shifter tdr
+    ghg_ceiling::Bool = false       # fix total GHG emissions (`ghgtarget`) and free the carbon tax `temid0`
 end
 
 # ---------------------------------------------------------------------------------------------
@@ -91,6 +92,7 @@ function build_model(C::Calib; mode::Symbol = :mcp, closure::Closure = Closure()
     M = MModel(C, m, Dict{Symbol, Dict{Any, VariableRef}}(), Equation[], Dict{VariableRef, String}(), mode, C.year0,
                Dict{VariableRef, Float64}())
     add_variables!(M, closure)
+    add_emission_variables!(M, closure)
     for v in all_variables(m); M.lastsol[v] = start_value(v); end
     add_production!(M)
     add_supply!(M)
@@ -99,6 +101,7 @@ function build_model(C::Calib; mode::Symbol = :mcp, closure::Closure = Closure()
     add_income!(M)
     add_factors!(M)
     add_macro!(M)
+    add_emissions!(M)
     mode == :nlp && @objective(m, Min, 0)
     return M
 end
@@ -112,6 +115,11 @@ function apply_closure!(M::MModel, closure::Closure)
     swap!(v, free) = free ? (is_fixed(v) && unfix(v)) : (is_fixed(v) || fix(v, start_value(v); force = true))
     swap!(V(M, :chil), closure.gdp_target)
     swap!(V(M, :tdr), closure.govbal_target)
+    if hasemi(M.C)
+        swap!(V(M, :temid0), closure.ghg_ceiling)
+    elseif closure.ghg_ceiling
+        error("ghg_ceiling closure requires emission data (calibrate_emissions!)")
+    end
     return M
 end
 
