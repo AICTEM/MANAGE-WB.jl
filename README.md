@@ -10,7 +10,8 @@ production / demand / factor-market nesting, elasticities), calibrates the bench
 square mixed complementarity problem in JuMP and solves it with PATH (or as a feasibility problem
 with Ipopt), and runs recursive-dynamic baselines and scenarios. It ships with the Algeria (DZA,
 2017, GTAP 11c POWER) dataset from the MANAGE-WB repository and a Ghana (GHA, 2011) dataset built
-from GTAP 9.
+from GTAP 9, and reads the 2023 country databases (169 economies) that the CGE-SAMs pipeline
+exports for it.
 
 Greenhouse-gas emissions (by commodity use, factor use and output, from the GTAP 9 satellite
 accounts scaled to the CAIT inventory) and a carbon tax or emission ceiling are available as an
@@ -66,6 +67,31 @@ Algeria is not a GTAP 9 region, so its emissions use the "Rest of North Africa" 
 Algeria's CAIT inventory; Ghana's are native. Land-use change, MACC abatement and revenue-recycling
 rules are not implemented.
 
+## Country databases (2023)
+
+The CGE-SAMs pipeline (`~/Documents/Data/CGE`, `R/11_export_manage.R`) exports a database for
+every GTAP 12 country (144) and for 25 economies GTAP 12 has only inside composite regions
+(EMERGING 2023 levels × GTAP 12 structure), all with base year 2023, into
+`data/<iso3>_2023_<family>/` and lists them in `data/registry.csv` (both git-ignored; Ghana ships
+in `test/data/`). A database is the proto SAM in the account labels of the GTAP-Power bridge
+template (`data/templates/`), plus the country's settings, GTAP 12 demand and Armington
+elasticities, emissions (GTAP 12 combustion CO2, GTAP 11.1 non-CO2 structure, scaled to the CAIT
+2021 inventory), World Bank MFMod GDP growth and UN population:
+
+```julia
+db = load_database("data/ken_2023_gtap12")       # read_database + calibrate + calibrate_emissions!
+M  = build_model(db.C)
+D  = database_drivers(db.dir, db.C; lastyear = 2035)
+bau = run_dynamic!(M, D)
+```
+
+Differences from the Algeria template: GTAP 12 has one electricity sector (`a-ely`, which copies
+the template's transmission row in `fmNest`/`actPar`) instead of the GTAP-Power technologies; no
+government debt; the GAMS GTAP converter's saving rules (positive government saving becomes a
+transfer to households; household dissaving is partly rebooked against foreign saving); the MFMod
+projections are the 2022 vintage shipped with the GAMS model. Each database's `summary.json`
+lists its caveats.
+
 ## Other GTAP 9 regions
 
 `tools/gtap_to_bridge.jl REG` builds a bridge file for any GTAP 9 region from the database shipped
@@ -90,7 +116,9 @@ julia --project=. tools/gtap_emissions.jl DZA XNF   # Algeria: GTAP 9 proxy regi
 | `src/eq_*.jl` | Equation blocks (production, trade, demand, income, factors, macro) with paper equation numbers |
 | `src/emissions.jl` | Emission data mapping and calibration, emission equations, carbon tax and ceiling closure |
 | `src/dynamics.jl`, `src/results.jl` | Recursive dynamics, drivers, long-format results |
+| `src/database.jl` | Country databases from the CGE-SAMs pipeline (`read_database`, `load_database`, `database_drivers`) |
 | `data/DZA/`, `data/GHA/` | Bridge file plus GDP-growth, population and debt series, GTAP 9 emissions and CAIT inventory extracted from the GDX files |
+| `data/templates/`, `data/<iso3>_2023_<family>/` | GTAP-Power bridge template; 2023 country databases exported by the CGE-SAMs pipeline (git-ignored, listed in `data/registry.csv`) |
 | `tools/` | GDX library build/convert scripts, `gtap_to_bridge.jl` (GTAP 9 → bridge file), `gtap_emissions.jl` (GTAP 9 emissions + CAIT inventory) |
 | `docs/equations.md` | Equation-by-equation map between the GAMS model and this code |
 

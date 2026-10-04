@@ -98,28 +98,36 @@ end
 start_gdp(M::MModel, year) = value_or_start(V(M, :rgdptarget))
 
 """
-    run_dynamic!(M, D::Drivers; scenario = "bau", baseline = nothing, shock! = nothing, solver = :path, verbose = true)
+    run_dynamic!(M, D::Drivers; scenario = "bau", baseline = nothing, shock! = nothing, solver = :path, verbose = true,
+                 on_period = nothing, abort = nothing, solve_opts = (;))
 
 Solve the model year by year. Without `baseline` the run is a baseline: real GDP is fixed to the
-target path and labour productivity `chil` is endogenous. With a `baseline::DynResult`, `chil` is
-fixed to the baseline path and GDP is endogenous. `shock!(M, year)` is called before each solve.
+target path and labour productivity `chil` is endogenous. With a `baseline` (a `DynResult`, or its
+`chil` path as a `Dict{Int, Float64}`, e.g. read back from a cache), `chil` is fixed to the
+baseline path and GDP is endogenous. `shock!(M, year)` is called before each solve,
+`on_period(year, summary)` after each solved year, and `abort[]` (a `Ref{Bool}`) is checked before
+each year: when set, the run stops and returns the years solved so far. `solve_opts` are passed
+to `solve!` (e.g. `(time_limit = 60, max_steps = 8)`). A failed year raises an error.
 Returns a `DynResult` with the long-format results and the macro summary per year.
 """
 function run_dynamic!(M::MModel, D::Drivers; scenario::AbstractString = "bau", baseline = nothing,
                       shock! = nothing, solver::Symbol = :path, verbose::Bool = true, tol = 1e-8,
-                      govbal_target::Bool = false, ghg_ceiling::Bool = false)
+                      govbal_target::Bool = false, ghg_ceiling::Bool = false,
+                      on_period = nothing, abort = nothing, solve_opts::NamedTuple = (;))
     C = M.C
     isbase = baseline === nothing
+    chilpath = isbase ? nothing : baseline isa DynResult ? baseline.chil : baseline
     apply_closure!(M, Closure(gdp_target = isbase, govbal_target = govbal_target, ghg_ceiling = ghg_ceiling))
     st = DynState(debtstk_dom = C.debtstk0["dom"], debtstk_for = C.debtstk0["for"])
     rows = DataFrame[]; summ = NamedTuple[]
     M.year = C.year0
     push!(rows, snapshot(M, scenario, C.year0)); push!(summ, macro_summary(M))
     for y in D.years
+        (abort !== nothing && abort[]) && break
         update_period!(M, st, D, y)
-        isbase || setfix!(M, :chil, baseline.chil[y])
+        isbase || setfix!(M, :chil, chilpath[y])
         shock! === nothing || shock!(M, y)
-        status = solve!(M; solver, tol)
+        status = solve!(M; solver, tol, solve_opts...)
         status in (MOI.LOCALLY_SOLVED, MOI.OPTIMAL) || error("year $y: solve failed with status $status")
         isbase && (st.chil_path[y] = start_value(V(M, :chil)))
         s = macro_summary(M)
@@ -128,8 +136,9 @@ function run_dynamic!(M::MModel, D::Drivers; scenario::AbstractString = "bau", b
                            s.exports, s.imports, s.govbal, s.chil, s.walras,
                            hasemi(C) ? @sprintf("  GHG %.2f  ctax %.4g", s.ghg, s.ctax) : "")
         push!(rows, snapshot(M, scenario, y)); push!(summ, s)
+        on_period === nothing || on_period(y, s)
     end
-    return DynResult(scenario, vcat(rows...), DataFrame(summ), isbase ? st.chil_path : baseline.chil)
+    return DynResult(scenario, vcat(rows...), DataFrame(summ), isbase ? st.chil_path : Dict{Int, Float64}(chilpath))
 end
 
 struct DynResult

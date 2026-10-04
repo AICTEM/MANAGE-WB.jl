@@ -1,0 +1,44 @@
+{
+  "id": "gha_2023_gtap12",
+  "country": "GHA",
+  "name": "ghana",
+  "family": "gtap12",
+  "base_year": 2023,
+  "source": "v12p3_y2023_oct_2025",
+  "template": "BridgeFile_GTAP_POW_template.xlsx",
+  "units": "million USD",
+  "model_units": "USD x 1e+09 (inscale 0.001)",
+  "n_sectors": 65,
+  "n_active_activities": 65,
+  "gdp_mp": 80546.1625349298,
+  "capoutrate0": 1.7616095684691,
+  "depr0": 0.0400000008258987,
+  "institutions": {
+    "gov_saving_to_hh_transfer": 10543.2337112079,
+    "foreign_saving_to_hh_transfer": 4351.96262948941,
+    "hh_saving": 764.374744827887,
+    "gov_saving": 0,
+    "ent_saving": 5675.6357421875,
+    "foreign_saving": 1885.20065759711,
+    "hh_enterprise_transfer": 7024.51914128405,
+    "enterprise_capital_share": 0.5,
+    "max_abs_gap": 3.63797880709171e-12
+  },
+  "emissions": {
+    "co2_combustion_source": "v12p3_y2023_oct_2025",
+    "nco2_source": "GTAP 11.1 2017",
+    "nco2_region": "gha",
+    "total_mt_co2e_unscaled": {
+      "co2": 24.3008434034977,
+      "ch4": 16.2693555357231,
+      "n2o": 3.96176170245698,
+      "f-gas": 1.30585741129326
+    },
+    "inventory_source": "CAIT",
+    "inventory_year": 2021
+  },
+  "gdp_growth": "World Bank MFMod",
+  "population": "UN (unPop.gdx)",
+  "caveats": ["electricity is one sector (GTAP 12), not the template's GTAP-Power technologies", "household demand and Armington elasticities from GTAP 12; nests and other parameters are the template's defaults", "non-CO2 emission structure from GTAP 11.1 2017 (gha)", "emissions scaled by gas to the CAIT inventory of 2021 (excl. LULUCF)", "MFMod projections are the 2022 vintage shipped with the GAMS model", "government saving of 10543 mn USD booked as transfer to households (gtapSamV6 rule)", "4352 mn USD of foreign saving rebooked as transfer to households (gtapSamV6 rule)", "no government debt stocks (debt service zero)"],
+  "built": "2026-10-04 16:04:56"
+}

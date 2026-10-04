@@ -531,6 +531,10 @@ function fm_tree(fm::FmSpec, fp::AbstractString, use::AbstractDict, C::Calib)
         a in covered && continue
         @warn "factor $fp: activity $a not covered by fmNest; attached to $root"
         shares[(a, root)] = 1.0
+        if sigma[root] == 0                                # immobile root: activity-specific supply needs an elasticity
+            el = [v for ((f, _), v) in C.epsfma if f == fp]
+            C.epsfma[(fp, a)] = isempty(el) ? 0.0 : sum(el) / length(el)
+        end
     end
     spec = NestSpec(parents, sigma, additive, shares)
     leafq = Dict(a => v for (a, v) in use); leafp = Dict(a => 1.0 for a in keys(use))

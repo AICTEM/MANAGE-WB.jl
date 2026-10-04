@@ -196,3 +196,61 @@ end
     @test isapprox(level(M, :govbal) / level(M, :gdpmp), C.govbal0 / C.gdp0; atol = 1e-8)
     @test level(M, :tdr) > 1.0            # lost tariff revenue is replaced by higher direct taxes
 end
+
+@testset "country database (CGE-SAMs pipeline)" begin
+    dir = joinpath(@__DIR__, "data", "gha_2023_gtap12")
+    b = read_database(dir)
+    @test b.sets["baseyear"] == ["2023"]
+    @test ("a-ely_0", "a-ely") in b.maps["mapis"] && ("ely", "a-ely_0") in b.maps["mapagtap"]   # account the template lacks
+    @test "a-ely" in b.pars["fmnest"].rowkeys                                                    # copied from a-tnd
+    @test !haskey(b.pars, "gdpcomp")                                                               # Algeria's GDP path dropped
+    @test defpar(b, "debtstkd0", NaN) == 0 && defpar(b, "capoutrate0", NaN) < 3
+    @test all(ismissing, b.pars["actpar"].vals[:, findfirst(==(("depr", "")), b.pars["actpar"].colkeys)])
+    el = CSV.read(joinpath(dir, "elasticities.csv"), DataFrame)
+    @test compar(b, "c-pdr", "sigmam0", NaN) == el.esbd[el.gtap .== "pdr"][1]
+    db = load_database(dir); C = db.C
+    @test C.year0 == 2023 && "a-ely" in C.S.a
+    # CDE targets: budget-share weighted income elasticities add up to one (Engel aggregation), and the
+    # targets are what the template's hohPar now holds
+    tops = C.ktop["h-hhold"]
+    η = [MANAGE.getnum(b.pars["hohpar"], "h-hhold", ("incelas0", k), NaN) for k in tops]
+    pur = Dict{String, Float64}(); for i in C.S.i; pur[i] = C.sam[i, "h-hhold"]; end
+    elc = CSV.read(joinpath(dir, "elasticities.csv"), DataFrame)
+    tg = cde_targets(b, pur, Dict("c-" * g => v for (g, v) in zip(elc.gtap, elc.incp)), Dict("c-" * g => v for (g, v) in zip(elc.gtap, elc.subp)))
+    @test isapprox(sum(tg.shares[k] * tg.incelas[k] for k in keys(tg.shares)), 1.0; atol = 1e-10)
+    @test all(isapprox(tg.incelas[k], η[j]; rtol = 1e-3) for (j, k) in enumerate(tops))
+    @test C.misc["emi_inventory_year"] == 2021
+    @test isapprox(C.emitot0["co2"], C.misc["emi_inventory"]["co2"]; rtol = 1e-6)
+    M = build_model(C)
+    r, _ = max_residual(M)
+    @test abs(r) < 1e-6
+    st = solve!(M)
+    @test st in (MOI.LOCALLY_SOLVED, MOI.OPTIMAL)
+    @test isapprox(level(M, :rgdpmp), C.gdp0; rtol = 1e-8)
+    setfix!(M, :temid0, carbon_tax_rate(C, 30.0))
+    @test solve!(M) in (MOI.LOCALLY_SOLVED, MOI.OPTIMAL)
+    @test level(M, :emighg) < 0.9 * C.ghg0
+    D = database_drivers(dir, C; lastyear = 2025)
+    gr = CSV.read(joinpath(dir, "gdp_growth.csv"), DataFrame)
+    @test D.gdp_growth[2024] == gr.gdp_growth_pct[gr.year .== 2024][1]
+    @test database_population(dir, 2023) ≈ 1000 * D.pop_tot[2023]
+    bau = run_dynamic!(build_model(C), D; verbose = false)
+    @test isapprox(bau.summary.rgdpmp[end] / bau.summary.rgdpmp[1], (1 + D.gdp_growth[2024] / 100) * (1 + D.gdp_growth[2025] / 100); rtol = 1e-6)
+end
+
+@testset "run_dynamic! hooks for embedding" begin
+    dir = joinpath(@__DIR__, "data", "gha_2023_gtap12")
+    db = load_database(dir; emissions = false)
+    D = database_drivers(dir, db.C; lastyear = 2026)
+    seen = Int[]
+    bau = run_dynamic!(build_model(db.C), D; verbose = false, on_period = (y, s) -> push!(seen, y))
+    @test seen == [2024, 2025, 2026]
+    stop = Ref(false)
+    part = run_dynamic!(build_model(db.C), D; verbose = false, on_period = (y, s) -> (stop[] = y >= 2025), abort = stop)
+    @test part.summary.year == [2023, 2024, 2025]                        # aborted before 2026
+    # a scenario run from the cached chil path reproduces the run from the DynResult
+    sc1 = run_dynamic!(build_model(db.C), D; scenario = "s", baseline = bau, verbose = false, solve_opts = (time_limit = 60,))
+    sc2 = run_dynamic!(build_model(db.C), D; scenario = "s", baseline = copy(bau.chil), verbose = false)
+    @test isapprox(sc1.summary.rgdpmp, sc2.summary.rgdpmp; rtol = 1e-10)
+    @test isapprox(sc1.summary.rgdpmp, bau.summary.rgdpmp; rtol = 1e-6)  # no shock: scenario = baseline
+end

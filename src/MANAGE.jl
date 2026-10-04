@@ -26,12 +26,14 @@ include("eq_macro.jl")
 include("emissions.jl")
 include("results.jl")
 include("dynamics.jl")
+include("database.jl")
 
 export read_bridge, aggregate_sam, clean_sam!, model_sets, ModelSets, SAM, Bridge, BridgeTable,
        pnest_spec, knest_spec, fmnest_spec, top_bundles, defpar, actpar, compar,
        calibrate, Calib, Tree, build_tree, calibrate_cde, cde_elasticities,
        MModel, Closure, build_model, apply_closure!, solve!, residuals, max_residual, check_square, warmstart!, V, level, setfix!,
        snapshot, macro_summary, write_results, wide, sector_table, trade_table, Drivers, drivers_from_bridge, run_dynamic!, DynResult, update_period!,
-       calibrate_emissions!, read_emissions, read_ghg_inventory, hasemi, carbon_tax_rate, emissions_table, GTAP9_TO_GTAP11
+       calibrate_emissions!, read_emissions, read_ghg_inventory, hasemi, carbon_tax_rate, emissions_table, GTAP9_TO_GTAP11,
+       read_database, load_database, database_drivers, database_population, cde_targets
 
 end # module

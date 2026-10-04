@@ -54,6 +54,8 @@ Pipeline: `read_bridge` → `aggregate_sam`/`model_sets` → `calibrate` (return
   `debtservice`) are doubled too, as in the GAMS `numtest.inc`.
 - The SAM helper names are `pay(s, rows, col)` (column pays rows) and `recv(s, row, cols)` (row
   receives from columns); rows receive, columns pay.
+- An activity that uses a factor not listed in `fmNest` is attached to that factor's root nest
+  (with a warning); under an immobile root it gets the mean activity-specific supply elasticity.
 - Emissions (`src/emissions.jl`) are optional: `calibrate_emissions!(C, b; data, inventory)` fills
   `C.em`, `C.rhoemi*`, `C.emiflag`; `hasemi(C)` gates the variables, equations and the tax terms in
   `paf`, `P_pp` and `P_pxfac_pretax`. Emissions are Mt CO2e; the carbon tax `temid0` is in model
@@ -69,6 +71,16 @@ Pipeline: `read_bridge` → `aggregate_sam`/`model_sets` → `calibrate` (return
 Emission data (`emissions_<REG>.csv`, `ghg_inventory_<REG>.csv`) come from `tools/gtap_emissions.jl`;
 Algeria is not a GTAP 9 region, so its file is the XNF ("Rest of North Africa") structure scaled to
 the CAIT inventory of DZA (`julia --project=. tools/gtap_emissions.jl DZA XNF`).
+
+2023 country databases (`data/<iso3>_2023_<family>/`, `data/registry.csv`, git-ignored; Ghana's
+copy in `test/data/`) are exported by the CGE-SAMs pipeline (`~/Documents/Data/CGE`,
+`R/11_export_manage.R`; never edit them by hand, rerun the exporter). `read_database` reads the
+bridge template in `data/templates/` and replaces its SAM and Algeria-specific settings
+(`params.csv`: base year, capital-output ratio, depreciation, no debt; `like:` rows for accounts
+the template lacks, such as GTAP's single `a-ely`; `elasticities.csv`: CDE income/price
+elasticity targets via `cde_targets` and Armington elasticities); `load_database` also calibrates
+and adds emissions with an empty GTAP alias table; `database_drivers` reads MFMod growth and UN
+population. Batch check: `~/Documents/Data/CGE/validation/manage_export_check/check_manage.jl`.
 
 ## Known properties of the DZA dataset
 

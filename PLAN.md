@@ -77,6 +77,13 @@ tutorial's integer-position SAM arithmetic, the CGE repo's hard-coded Excel cell
   Africa" (XNF) structure scaled to the DZA inventory. The non-CO2 arrays are in Mt of gas (the
   inventory scaling factors come out at the AR4 GWPs), so the tool converts with GWP 25 / 298.
 
+- **2023 country databases (CGE-SAMs pipeline):** `~/Documents/Data/CGE` (`AEILabs/CGE-SAMs`)
+  builds one master SAM per country from GTAP 12 (2023) or EMERGING 2023 levels × GTAP 12
+  structure and exports it to every model. `R/11_export_manage.R` writes
+  `data/<iso3>_2023_<family>/` (144 `gtap12` countries, 25 `hybrid` economies) and
+  `data/registry.csv`; `R/04e_gtap111_nco2.R` supplies the non-CO2 emission structure (GTAP 12 ships
+  none). See §3.10 and the pipeline README §4.
+
 ## 3. The essential model (equations to implement)
 
 Paper equation numbers in parentheses; GAMS variable names kept verbatim so the code can be
@@ -174,6 +181,26 @@ through `mapcGTAP`/`mapaGTAP` and distributed over SAM flows, scaled by gas to t
 (`ghg.gdx`). Not included: land-use change and land cover (233, 237-239), air pollution (242-247),
 MACC, participation shares `p_phiEmi`, the Mtoe re-pricing of energy quantities, damages.
 
+### 3.10 Country databases from the CGE-SAMs pipeline (added after the essential model)
+
+`src/database.jl`. A database is the proto SAM in the account labels of the GTAP-Power bridge
+template (`data/templates/BridgeFile_GTAP_POW_template.xlsx`, identical to the Algeria bridge file)
+plus `params.csv`, `elasticities.csv`, emission, inventory, GDP-growth and population CSVs.
+`read_database` keeps the template's sets, maps, nests and default parameters and replaces:
+the SAM; the Algeria-specific settings (base year, `inscale`, `capoutrate0` = VKB/GDP, `depr0` =
+VDEP/VKB, debt stocks and rates zero, the `actPar` activity depreciation rates cleared, the
+`GDPComposition` projection dropped); the household income and price elasticity targets of the top
+demand bundles (`hohPar`, from the country's GTAP CDE parameters with the gtapSamV6.gms formulas,
+`cde_targets`); the Armington and CET elasticities (`comPar` sigmam0 = omegax0 = ESBD). Accounts
+the template lacks map to their own name and GTAP code and copy the `fmNest`/`actPar` rows named by
+`like:` (GTAP 12's single electricity sector `a-ely` copies transmission and distribution, `a-tnd`).
+`load_database` calibrates and adds emissions (empty GTAP alias table); `database_drivers` builds
+the baseline drivers. The exporter follows gtapSamV6.gms: purchaser-price uses with the sales-tax
+wedge on `t-stx`, factor-use taxes by factor, CIF imports and FOB exports with margin exports,
+income tax as `t-dirtax`, capital income split with enterprises (more than half where half is below
+depreciation), institutional savings as residuals, then the two gtapSamV6.gms saving corrections.
+Small economies get a finer `inscale` so that model GDP is at least about 10.
+
 ## 4. Julia architecture
 
 ```
@@ -264,6 +291,8 @@ savings negative for DZA); `debt` account: `g→debt` new borrowing, `debt→g` 
 - [x] Phase 7 — Second dataset: `tools/gtap_to_bridge.jl` builds a bridge file for any GTAP 9 region from `gtapData9.gdx` (core of `gtapSamV6.gms`); Ghana (`data/GHA`, 57 sectors, 2011) replicates its benchmark, solves shocks and a 2012-2020 baseline (`examples/05_ghana.jl`).
 - [x] Phase 8 — Emissions and carbon tax (branch `emissions`): `src/emissions.jl`, `tools/gtap_emissions.jl`, DZA and GHA emission data; benchmark replication with emissions, 30 USD/t tax (DZA GHG −16%, GHA −17%), revenue identity, ceiling closure recovers the tax, homogeneity, dynamic tax path and cap (`examples/06_carbon_tax.jl`).
 
+- [x] Phase 9 — 2023 country databases (branch `country-databases`): `src/database.jl`, CGE-SAMs exporter `R/11_export_manage.R`, 169 databases, batch check `validation/manage_export_check/` in the pipeline (all 169 solve the benchmark with real GDP ≤ 1e-6, a 50 % tariff cut and a two-year baseline; a 30 USD/t carbon tax solves for 168); `run_dynamic!` gains `on_period`, `abort`, `solve_opts` and accepts a cached `chil` path as `baseline` (for embedding in the National Policy Simulator).
+
 ## 7b. Findings from the DZA runs
 
 - The DZA data imply ~11% capital growth per year (investment 39% of GDP, GTAP depreciation 10% of
@@ -300,6 +329,15 @@ savings negative for DZA); `debt` account: `g→debt` new borrowing, `debt→g` 
   a price per tonne); all emitters participate (`p_phiEmi = 1`).
 - Factor supply short-run elasticities (`*Short`) and intensive-margin elasticities: ignored.
 - Household population: single household, total population from UN data.
+- Country databases (§3.10): the GAMS converter's choices are kept (50 % of capital income to
+  enterprises, government surplus to households, household dissaving partly rebooked against
+  foreign saving), with two deviations: the enterprise share rises above one half where half the
+  capital income is below depreciation (Japan, Lebanon, Congo, Yemen: a negative transfer breaks
+  the calibration of transfer shares), and hybrid economies book input and factor-use taxes as
+  output tax (their SAM has activity totals only). GTAP 12's single electricity sector is kept
+  (no GTAP-Power split). Emissions: GTAP 12 combustion CO2 + GTAP 11.1 (2017) non-CO2 structure,
+  scaled by gas to the CAIT 2021 inventory (EDGAR where CAIT lacks the country). MFMod growth is
+  the 2022 vintage shipped with the GAMS model (missing years default to 2 %).
 - `t-stx` is treated as an agent-uniform Armington sales tax (that is how it enters the DZA SAM).
 
 ## 9. Deferred features (not part of the essential model)
@@ -310,4 +348,6 @@ land-use-change emissions and the land-cover module, MACC, emission-tax revenue 
 climate-change damages and IEC damages;
 fiscal-responsibility rule (221-223); alternative foreign-savings closures (195-200); air pollution;
 sensitivity (LHS) and stochastic (Monte Carlo) drivers; SAM estimation (`SAMest.gms`); the GUI;
-CCDR shock templates; power-mix targeting; energy-efficiency projections.
+CCDR shock templates; power-mix targeting; energy-efficiency projections; for the 2023 databases,
+a GTAP-Power split of electricity (Ember shares are in the pipeline) and the 133-sector EMERGING
+family (`hybrid133`), which needs template rows for the EMERGING sectors.

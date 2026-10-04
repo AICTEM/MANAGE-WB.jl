@@ -4,3 +4,6 @@ results/
 scratch/
 tools/bin/
 data/gtap9_csv/
+# country databases exported by the CGE-SAMs pipeline (R/11_export_manage.R); test/data keeps one
+data/*_20??_*/
+data/registry.csv

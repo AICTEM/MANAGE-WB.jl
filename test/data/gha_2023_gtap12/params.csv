@@ -1,0 +1,13 @@
+name,value
+template,BridgeFile_GTAP_POW_template.xlsx
+baseyear,2023
+gtapversion,v12p3_y2023_oct_2025
+inscale,0.001
+capoutrate0,1.7616095684691
+depr0,0.0400000008258987
+debtstkd0,0
+debtstkf0,0
+debtintd0,0
+debtintf0,0
+gdp,80546.1625349298
+like:a-ely_0,a-tnd_0

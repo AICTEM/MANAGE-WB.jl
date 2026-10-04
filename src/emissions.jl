@@ -58,7 +58,7 @@ function calibrate_emissions!(C::Calib, b::Bridge; data, inventory = nothing, al
     cmap = gtapmap("mapcgtap", Set(S.i)); amap = gtapmap("mapagtap", Set(S.a))
     (isempty(cmap) || isempty(amap)) && error("bridge file has no mapcGTAP / mapaGTAP maps")
     resolve(code, m) = haskey(m, code) ? m[code] : vcat((m[c] for c in get(alias, code, String[]) if haskey(m, c))...)
-    users(u) = u == "h0" ? S.h : u == "gov0" ? [S.gov] : resolve(u, amap)
+    users(u) = u == "h0" ? S.h : u == "gov0" ? [S.gov] : u == "inv0" ? [S.inv] : resolve(u, amap)
     comm = Dict{Tuple{String, String, String}, Float64}(); fact = Dict{Tuple{String, String, String}, Float64}()
     xp = Dict{Tuple{String, String}, Float64}()
     lost = Dict{String, Float64}(); total = Dict{String, Float64}()
@@ -112,7 +112,7 @@ function calibrate_emissions!(C::Calib, b::Bridge; data, inventory = nothing, al
         end
         C.misc["emi_inventory"] = target; C.misc["emi_inventory_year"] = yr
     end
-    C.misc["emi_scale"] = scale; C.misc["emi_unallocated"] = lost
+    C.misc["emi_scale"] = scale; C.misc["emi_unallocated"] = lost; C.misc["emi_raw_total"] = total
     for (d, d0) in ((comm, C.emicomm0), (fact, C.emifact0), (xp, C.emixp0))
         for (k, v) in d
             v *= scale[k[1]]
