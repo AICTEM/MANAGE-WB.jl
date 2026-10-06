@@ -109,8 +109,11 @@ baseline path and GDP is endogenous. `shock!(M, year)` is called before each sol
 each year: when set, the run stops and returns the years solved so far. `solve_opts` are passed
 to `solve!` (e.g. `(time_limit = 60, max_steps = 8)`). `ghg_ceiling = true` frees the carbon tax
 against `ghgtarget` for the whole run, as a ceiling by default (`ceiling_mode`, see
-`set_ghg_ceiling!`). A failed year raises an error.
-Returns a `DynResult` with the long-format results and the macro summary per year.
+`set_ghg_ceiling!`). A year counts as solved for
+the statuses `solve!` accepts (`LOCALLY_SOLVED`, `OPTIMAL`, `ALMOST_LOCALLY_SOLVED`); a failed
+year raises an error. Returns a `DynResult` with the long-format results and the macro summary
+per year, whose `status` column is each year's termination status (`"BENCHMARK"` for the base
+year, which is not solved); `on_period` receives the same row.
 """
 function run_dynamic!(M::MModel, D::Drivers; scenario::AbstractString = "bau", baseline = nothing,
                       shock! = nothing, solver::Symbol = :path, verbose::Bool = true, tol = 1e-8,
@@ -124,20 +127,21 @@ function run_dynamic!(M::MModel, D::Drivers; scenario::AbstractString = "bau", b
     st = DynState(debtstk_dom = C.debtstk0["dom"], debtstk_for = C.debtstk0["for"])
     rows = DataFrame[]; summ = NamedTuple[]
     M.year = C.year0
-    push!(rows, snapshot(M, scenario, C.year0)); push!(summ, macro_summary(M))
+    push!(rows, snapshot(M, scenario, C.year0)); push!(summ, merge(macro_summary(M), (status = "BENCHMARK",)))
     for y in D.years
         (abort !== nothing && abort[]) && break
         update_period!(M, st, D, y)
         isbase || setfix!(M, :chil, chilpath[y])
         shock! === nothing || shock!(M, y)
         status = solve!(M; solver, tol, solve_opts...)
-        status in (MOI.LOCALLY_SOLVED, MOI.OPTIMAL) || error("year $y: solve failed with status $status")
+        _ok(status) || error("year $y: solve failed with status $status")
         isbase && (st.chil_path[y] = start_value(V(M, :chil)))
-        s = macro_summary(M)
-        verbose && @printf("%s %d: rGDP %.3f (%.2f%%)  pGDP %.4f  C %.2f  I %.2f  X %.2f  M %.2f  govbal %.2f  chil %.4f  walras %.1e%s\n",
+        s = merge(macro_summary(M), (status = string(status),))
+        verbose && @printf("%s %d: rGDP %.3f (%.2f%%)  pGDP %.4f  C %.2f  I %.2f  X %.2f  M %.2f  govbal %.2f  chil %.4f  walras %.1e%s%s\n",
                            scenario, y, s.rgdpmp, 100 * (s.rgdpmp / summ[end].rgdpmp - 1), s.pgdpmp, s.consumption, s.investment,
                            s.exports, s.imports, s.govbal, s.chil, s.walras,
-                           hasemi(C) ? @sprintf("  GHG %.2f  ctax %.4g", s.ghg, s.ctax) : "")
+                           hasemi(C) ? @sprintf("  GHG %.2f  ctax %.4g", s.ghg, s.ctax) : "",
+                           status == MOI.LOCALLY_SOLVED ? "" : "  [$status]")
         push!(rows, snapshot(M, scenario, y)); push!(summ, s)
         on_period === nothing || on_period(y, s)
     end

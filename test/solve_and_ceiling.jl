@@ -1,4 +1,4 @@
-# Emission ceiling as a complementarity.
+# Emission ceiling as a complementarity, and solve statuses in run_dynamic!.
 # Included by runtests.jl; runs on its own too: julia --project=. test/solve_and_ceiling.jl
 
 using Test, MANAGE, JuMP
@@ -57,9 +57,26 @@ const GHA23 = joinpath(@__DIR__, "data", "gha_2023_gtap12")
     cap = run_dynamic!(build_model(C), D; scenario = "cap", baseline = bau, verbose = false, ghg_ceiling = true,
                        shock! = (M, y) -> (taxall!(M, 30.0); setfix!(M, :ghgtarget, (1 - cut[y]) * bau.summary.ghg[y - 2022])))
     target = [(1 - cut[y]) * bau.summary.ghg[y - 2022] for y in 2024:2026]
+    @test cap.summary.status == ["BENCHMARK", "LOCALLY_SOLVED", "LOCALLY_SOLVED", "LOCALLY_SOLVED"]
     @test all(cap.summary.ctax .>= 0)
     @test all(abs.(cap.summary.ctax[2:3]) .< 1e-8 * usd)                 # slack years
     @test all(cap.summary.ghg[2:3] .< 0.99 .* target[1:2])
     @test cap.summary.ctax[4] > usd                                       # binding year
     @test isapprox(cap.summary.ghg[4], target[3]; rtol = 1e-8)
+end
+
+@testset "run_dynamic! statuses: ALMOST_LOCALLY_SOLVED is a solved year" begin
+    db = load_database(GHA23; emissions = false); C = db.C
+    D = database_drivers(GHA23, C; lastyear = 2024)
+    bau = run_dynamic!(build_model(C), D; verbose = false)
+    @test bau.summary.status == ["BENCHMARK", "LOCALLY_SOLVED"]
+    seen = String[]
+    # Ipopt stops at its acceptable level when the tolerance is out of reach: ALMOST_LOCALLY_SOLVED,
+    # which solve! accepts and run_dynamic! raised on before
+    sim = run_dynamic!(build_model(C; mode = :nlp), D; scenario = "ipopt", baseline = bau, solver = :ipopt,
+                       verbose = false, tol = 1e-30, solve_opts = (ipopt_opts = Dict("acceptable_iter" => 1),),
+                       on_period = (y, s) -> push!(seen, s.status))
+    @test sim.summary.status == ["BENCHMARK", "ALMOST_LOCALLY_SOLVED"]
+    @test seen == ["ALMOST_LOCALLY_SOLVED"]
+    @test isapprox(sim.summary.rgdpmp[end], bau.summary.rgdpmp[end]; rtol = 1e-6)   # no shock: the baseline
 end
