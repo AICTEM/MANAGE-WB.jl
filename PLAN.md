@@ -292,6 +292,7 @@ savings negative for DZA); `debt` account: `g→debt` new borrowing, `debt→g` 
 - [x] Phase 8 — Emissions and carbon tax (branch `emissions`): `src/emissions.jl`, `tools/gtap_emissions.jl`, DZA and GHA emission data; benchmark replication with emissions, 30 USD/t tax (DZA GHG −16%, GHA −17%), revenue identity, ceiling closure recovers the tax, homogeneity, dynamic tax path and cap (`examples/06_carbon_tax.jl`).
 
 - [x] Phase 9 — 2023 country databases (branch `country-databases`): `src/database.jl`, CGE-SAMs exporter `R/11_export_manage.R`, 169 databases, batch check `validation/manage_export_check/` in the pipeline (all 169 solve the benchmark with real GDP ≤ 1e-6, a 50 % tariff cut and a two-year baseline; a 30 USD/t carbon tax solves for 168); `run_dynamic!` gains `on_period`, `abort`, `solve_opts` and accepts a cached `chil` path as `baseline` (for embedding in the National Policy Simulator).
+- [x] Phase 10 — Solve and ceiling fixes from the simulator integration (branch `fix/solve-and-ceiling`): the emission cap is a ceiling, `ghgtarget − emighg ⟂ temid0 ≥ 0` (`ceiling_mode = :cap`, default; `:equality` keeps the GAMS `emiGHG.fx`), with `set_ghg_ceiling!` and a price floor; `run_dynamic!` accepts ALMOST_LOCALLY_SOLVED like `solve!` and records each year's status in `summary.status`; `solve!`'s `time_limit` is a budget for the whole call, continuation included (GHA 2011 at 30 USD/t with a 10 s limit: 10.2 s, was 54 s); tests in `test/solve_and_ceiling.jl`.
 
 ## 7b. Findings from the DZA runs
 
@@ -326,7 +327,9 @@ savings negative for DZA); `debt` account: `g→debt` new borrowing, `debt→g` 
 - Emissions (Section 3.9): coefficients per unit of value flow at benchmark prices (no Mtoe
   re-pricing); GTAP totals scaled to the CAIT inventory by gas, not by inventory category (the GAMS
   allocation NLP); the carbon tax is `temid0` in model currency per Mt (`carbon_tax_rate` converts
-  a price per tonne); all emitters participate (`p_phiEmi = 1`).
+  a price per tonne); all emitters participate (`p_phiEmi = 1`). The emission target is a ceiling
+  (complementarity, tax ≥ 0) by default, where the GAMS model fixes `emiGHG`; the equality is
+  `ceiling_mode = :equality`.
 - Factor supply short-run elasticities (`*Short`) and intensive-margin elasticities: ignored.
 - Household population: single household, total population from UN data.
 - Country databases (§3.10): the GAMS converter's choices are kept (50 % of capital income to

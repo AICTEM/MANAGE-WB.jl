@@ -41,7 +41,7 @@ bau = run_dynamic!(M, D)                      # GDP-targeted baseline, endogenou
 M2  = build_model(C)
 sim = run_dynamic!(M2, D; scenario = "tariff", baseline = bau,
                    shock! = (M, y) -> y >= 2020 && foreach(i -> setfix!(M, :timp, i, 0.5 * C.timp[i]), C.iimp))
-sim.summary                                   # macro table by year; sim.results is long format
+sim.summary                                   # macro table and solve status by year; sim.results is long format
 ```
 
 Emissions and a carbon tax (data from `tools/gtap_emissions.jl`, already in `data/DZA` and `data/GHA`):
@@ -51,7 +51,7 @@ calibrate_emissions!(C, b; data = "data/DZA/emissions_DZA.csv", inventory = "dat
 M = build_model(C)
 setfix!(M, :temid0, carbon_tax_rate(C, 30.0))     # 30 USD/tCO2e on all gases and emitters
 solve!(M); level(M, :emighg); emissions_table(M)
-apply_closure!(M, Closure(ghg_ceiling = true))    # or: fix emissions, tax endogenous
+apply_closure!(M, Closure(ghg_ceiling = true))    # or: cap emissions, tax endogenous (0 while the cap is slack)
 setfix!(M, :ghgtarget, 0.8 * C.ghg0); solve!(M); level(M, :temid0)
 # dynamic: tax path rising to 60 USD/t, or a cap at 80% of the baseline from 2020 (tax endogenous)
 ctax = run_dynamic!(build_model(C), D; scenario = "ctax", baseline = bau,
@@ -66,6 +66,26 @@ i.e. USD/tCO2e × SAM scale for the shipped datasets (`carbon_tax_rate` does the
 Algeria is not a GTAP 9 region, so its emissions use the "Rest of North Africa" structure scaled to
 Algeria's CAIT inventory; Ghana's are native. Land-use change, MACC abatement and revenue-recycling
 rules are not implemented.
+
+The emission cap is a ceiling, written as a complementarity pair: `ghgtarget − emighg ≥ 0 ⟂
+temid0 ≥ 0`. The carbon tax is zero while emissions are below the cap (other shocks, or a given
+price in `temi0`, already cut them that far) and positive when the cap binds, so emissions never
+exceed the cap and the price is never negative. `set_ghg_ceiling!(M, true; floor =
+carbon_tax_rate(C, 20.0))` switches the cap on in place with a price floor under it (the tax stays
+at the floor while the cap is slack); `Closure(ghg_ceiling = true, ceiling_mode = :equality)` holds
+emissions exactly at the target with a free tax, as the GAMS model's `emiGHG.fx` does, which turns
+negative when other shocks over-deliver. The cap needs the MCP (PATH) formulation.
+
+## Solving
+
+`solve!(M; time_limit, max_steps)` runs PATH and, when it fails, a continuation on the fixed
+variables (the shock phased in over 2, 4, ... `max_steps` steps from the last solution).
+`time_limit` is the budget of the whole call, continuation included: each PATH call gets the time
+that is left, and when it runs out `solve!` returns `TIME_LIMIT`. `LOCALLY_SOLVED`, `OPTIMAL` and
+`ALMOST_LOCALLY_SOLVED` (Ipopt only; PATH does not return it) count as solved, in `solve!` and in
+`run_dynamic!`, whose `summary.status` records each year's status (`"BENCHMARK"` for the base year);
+a year that fails raises an error. `solve_opts = (time_limit = 60, max_steps = 8)` passes the
+limits to every year of a dynamic run.
 
 ## Country databases (2023)
 

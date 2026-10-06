@@ -50,6 +50,9 @@ Pipeline: `read_bridge` → `aggregate_sam`/`model_sets` → `calibrate` (return
   (`warmstart!`) and everything reads `start_value`. `M.lastsol` keeps the last solved point.
 - `solve!` falls back to a continuation on the fixed variables (2, 4, ... 32 steps from the last
   solved point) when PATH fails; large shocks (e.g. −60% oil and gas export prices) need it.
+  `time_limit` is the budget of the whole call (each PATH call gets what is left; `TIME_LIMIT` when
+  it runs out). `run_dynamic!` accepts what `solve!` accepts (`_ok`: LOCALLY_SOLVED, OPTIMAL,
+  ALMOST_LOCALLY_SOLVED — the last from Ipopt only) and records each year's status in `summary.status`.
 - Homogeneity: doubling `er` doubles nominal variables only if the nominal debt flows (`debtpay`,
   `debtservice`) are doubled too, as in the GAMS `numtest.inc`.
 - The SAM helper names are `pay(s, rows, col)` (column pays rows) and `recv(s, row, cols)` (row
@@ -60,7 +63,11 @@ Pipeline: `read_bridge` → `aggregate_sam`/`model_sets` → `calibrate` (return
   `C.em`, `C.rhoemi*`, `C.emiflag`; `hasemi(C)` gates the variables, equations and the tax terms in
   `paf`, `P_pp` and `P_pxfac_pretax`. Emissions are Mt CO2e; the carbon tax `temid0` is in model
   currency per Mt, i.e. USD/t × SAM scale for the shipped datasets (`carbon_tax_rate`). The ceiling
-  closure (`Closure(ghg_ceiling = true)`) frees `temid0` against `E_ghgceiling` with `ghgtarget` fixed.
+  closure (`Closure(ghg_ceiling = true)`, `set_ghg_ceiling!`) frees `temid0` against
+  `E_ghgceiling` (`(ghgtarget − emighg) / ghg0`, the gap as a share of benchmark emissions) with `ghgtarget` fixed: by default a cap, `temid0 ≥ 0`
+  (lower bound = price floor), so the tax is 0 when the cap is slack; `ceiling_mode = :equality`
+  drops the bound (emissions = target, tax free). `fix(v, x; force = true)` (`setfix!`) deletes
+  bounds and `unfix` does not restore them, so `set_ghg_ceiling!` sets the bound whenever it frees the tax.
 
 ## Datasets
 
@@ -94,4 +101,5 @@ population. Batch check: `~/Documents/Data/CGE/validation/manage_export_check/ch
   its benchmark output; with the correct complementarity signs this stays an interior solution.
 - A 30 USD/t carbon tax cuts DZA GHG emissions by ~16% and solves in <1 s. On GHA the same shock
   makes PATH stop with SLOW_PROGRESS at a residual of 4e-8; the continuation in `solve!` then
-  finishes it (about a minute in total).
+  finishes it (about 100 s in total with the default limits; with `time_limit = 10` it stops at
+  10 s with TIME_LIMIT, which `test/solve_and_ceiling.jl` uses).
