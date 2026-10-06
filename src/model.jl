@@ -177,14 +177,23 @@ end
 # solve
 
 """
-    solve!(M; solver = :path, tol = 1e-8, time_limit = 3600, output = false, kwargs...)
+    solve!(M; solver = :path, tol = 1e-8, time_limit = 3600, output = false, continuation = true,
+           max_steps = 32, kwargs...)
 
-Solve the model in place. Returns the termination status. Checks the Walras residual afterwards.
+Solve the model in place and return the termination status (`LOCALLY_SOLVED`, `OPTIMAL` and
+`ALMOST_LOCALLY_SOLVED` count as solved, here and in `run_dynamic!`). When the solver fails, a
+continuation on the fixed variables moves them from the last solved point to the requested one in
+2, 4, ... `max_steps` steps. `time_limit` (seconds) is the budget of the WHOLE call, continuation included:
+every solver call gets the time that is left, and when it runs out the continuation stops and
+`solve!` returns `TIME_LIMIT` (the fixed variables are back at their requested values, the start
+values at the last attempt). Checks the Walras residual after every successful solve.
 """
 function solve!(M::MModel; solver::Symbol = (M.mode == :mcp ? :path : :ipopt), tol::Real = 1e-8,
                 time_limit::Real = 3600, output::Bool = false, ipopt_opts = Dict{String, Any}(), path_opts = Dict{String, Any}(),
                 continuation::Bool = true, max_steps::Int = 32)
-    st = _solve_once!(M; solver, tol, time_limit, output, ipopt_opts, path_opts)
+    deadline = time() + time_limit
+    once!() = _solve_once!(M; solver, tol, time_limit = max(deadline - time(), 0.0), output, ipopt_opts, path_opts)
+    st = once!()
     _ok(st) && return st
     continuation || return st
     # homotopy on the fixed variables: move from the last solved point to the requested one in steps
@@ -196,25 +205,37 @@ function solve!(M::MModel; solver::Symbol = (M.mode == :mcp ? :path : :ipopt), t
         @warn "solve failed ($st) and no fixed variable changed since the last solution; nothing to continue on"
         return st
     end
+    first_st = st
     nsteps = 2
+    ran_out = false
+    tried = false
     while nsteps <= max_steps
+        time() < deadline || (ran_out = true; break)
+        tried = true
         for v in all_variables(M.m); set_start_value(v, M.lastsol[v]); end       # restart from the last solution
         for v in moving; setfix!(v, from[v]); end
         failed = false
         for k in 1:nsteps
             λ = k / nsteps
             for v in moving; setfix!(v, from[v] + λ * (target[v] - from[v])); end
-            st = _solve_once!(M; solver, tol, time_limit, output, ipopt_opts, path_opts)
+            st = time() < deadline ? once!() : MOI.TIME_LIMIT
             if !_ok(st)
                 failed = true
+                ran_out = st == MOI.TIME_LIMIT
                 output && println("continuation with $nsteps steps failed at step $k ($st)")
                 break
             end
         end
         failed || return st
+        ran_out && break
         nsteps *= 2
     end
     for v in moving; setfix!(v, target[v]); end
+    if ran_out
+        @warn "solve! used up its time budget of $(time_limit) s (first attempt: $first_st; " *
+              (tried ? "the continuation stopped at $nsteps steps)" : "no time left for the continuation)")
+        return MOI.TIME_LIMIT
+    end
     @warn "continuation failed after $max_steps steps"
     return st
 end
@@ -236,6 +257,7 @@ function _solve_once!(M::MModel; solver, tol, time_limit, output, ipopt_opts, pa
         set_optimizer(m, Ipopt.Optimizer)
         set_optimizer_attribute(m, "tol", tol)
         set_optimizer_attribute(m, "max_iter", 3000)
+        set_optimizer_attribute(m, "max_wall_time", Float64(time_limit))
         set_optimizer_attribute(m, "print_level", output ? 5 : 0)
         for (k, val) in ipopt_opts; set_optimizer_attribute(m, k, val); end
     else

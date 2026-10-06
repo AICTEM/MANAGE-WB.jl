@@ -1,4 +1,4 @@
-# Emission ceiling as a complementarity, and solve statuses in run_dynamic!.
+# Emission ceiling as a complementarity, solve statuses in run_dynamic!, and solve!'s time budget.
 # Included by runtests.jl; runs on its own too: julia --project=. test/solve_and_ceiling.jl
 
 using Test, MANAGE, JuMP
@@ -79,4 +79,23 @@ end
     @test sim.summary.status == ["BENCHMARK", "ALMOST_LOCALLY_SOLVED"]
     @test seen == ["ALMOST_LOCALLY_SOLVED"]
     @test isapprox(sim.summary.rgdpmp[end], bau.summary.rgdpmp[end]; rtol = 1e-6)   # no shock: the baseline
+end
+
+@testset "solve!: time_limit is a budget for the whole call" begin
+    # GHA 2011 (GTAP 9) at 30 US$/t: PATH's first call does not finish and the continuation needs
+    # about 100 s; with a 10 s limit per PATH call the old solve! ran 54 s (6 calls)
+    G = joinpath(@__DIR__, "..", "data", "GHA")
+    bg = read_bridge(joinpath(G, "BridgeFile_GHA.xlsx"))
+    Cg = calibrate(bg; pop = 25_000_000)
+    calibrate_emissions!(Cg, bg; data = joinpath(G, "emissions_GHA.csv"), inventory = joinpath(G, "ghg_inventory_GHA.csv"))
+    M = build_model(Cg); solve!(M)
+    tax = carbon_tax_rate(Cg, 30.0)
+    setfix!(M, :temid0, tax)
+    tl = 10.0
+    t = @elapsed st = solve!(M; time_limit = tl, max_steps = 8)
+    @test t < 1.5 * tl
+    @test st in (MOI.TIME_LIMIT, MOI.LOCALLY_SOLVED)       # LOCALLY_SOLVED only on a much faster machine
+    @test fix_value(V(M, :temid0)) == tax                   # the instruments are back at the requested values
+    st0 = solve!(M; time_limit = 0.0)                       # no time at all: one call, no continuation
+    @test st0 == MOI.TIME_LIMIT
 end

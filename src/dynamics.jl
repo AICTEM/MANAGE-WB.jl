@@ -107,9 +107,9 @@ target path and labour productivity `chil` is endogenous. With a `baseline` (a `
 baseline path and GDP is endogenous. `shock!(M, year)` is called before each solve,
 `on_period(year, summary)` after each solved year, and `abort[]` (a `Ref{Bool}`) is checked before
 each year: when set, the run stops and returns the years solved so far. `solve_opts` are passed
-to `solve!` (e.g. `(time_limit = 60, max_steps = 8)`). `ghg_ceiling = true` frees the carbon tax
-against `ghgtarget` for the whole run, as a ceiling by default (`ceiling_mode`, see
-`set_ghg_ceiling!`). A year counts as solved for
+to `solve!` (e.g. `(time_limit = 60, max_steps = 8)`; the time limit is each year's budget,
+continuation included). `ghg_ceiling = true` frees the carbon tax against `ghgtarget` for the whole
+run, as a ceiling by default (`ceiling_mode`, see `set_ghg_ceiling!`). A year counts as solved for
 the statuses `solve!` accepts (`LOCALLY_SOLVED`, `OPTIMAL`, `ALMOST_LOCALLY_SOLVED`); a failed
 year raises an error. Returns a `DynResult` with the long-format results and the macro summary
 per year, whose `status` column is each year's termination status (`"BENCHMARK"` for the base
