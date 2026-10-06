@@ -254,3 +254,5 @@ end
     @test isapprox(sc1.summary.rgdpmp, sc2.summary.rgdpmp; rtol = 1e-10)
     @test isapprox(sc1.summary.rgdpmp, bau.summary.rgdpmp; rtol = 1e-6)  # no shock: scenario = baseline
 end
+
+include("solve_and_ceiling.jl")

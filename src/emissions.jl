@@ -10,7 +10,9 @@
 # is the SAM value at benchmark prices). The emission tax tEmi(em,aa) is a specific tax per tonne:
 # it enters the end-user price paf, the factor user cost and the output price additively, and its
 # revenue accrues to the government. The economy-wide additive shifter tEmiD0 is the carbon-tax
-# instrument; with the `ghg_ceiling` closure total GHG emissions are fixed and tEmiD0 is endogenous.
+# instrument; with the `ghg_ceiling` closure it is endogenous against the emission cap `ghgtarget`:
+# by default a ceiling, tEmiD0 ≥ 0 ⟂ ghgtarget − emiGHG ≥ 0 (zero while emissions are below the cap),
+# or, with `ceiling_mode = :equality`, emissions held at the target with tEmiD0 free (GAMS emiGHG.fx).
 # Land-use-change emissions, air pollutants, participation shares (p_phiEmi) and the multiplicative
 # tax shifters are not implemented. Data: tools/gtap_emissions.jl.
 
@@ -184,7 +186,11 @@ function add_emission_variables!(M::MModel, closure::Closure)
     C = M.C
     hasemi(C) || return M
     var!(M, :emical, (); start = 1.0, fixed = true)
-    var!(M, :temid0, (); start = 0.0, fixed = !closure.ghg_ceiling)      # economy-wide carbon tax (GAMS tEmiD0)
+    _check_ceiling_mode(closure.ceiling_mode)
+    closure.ghg_ceiling && closure.ceiling_mode === :cap && M.mode != :mcp &&
+        error("the emission cap (ceiling_mode = :cap) is a complementarity condition; use mode = :mcp, or ceiling_mode = :equality in NLP mode")
+    var!(M, :temid0, (); start = 0.0, fixed = !closure.ghg_ceiling,         # economy-wide carbon tax (GAMS tEmiD0)
+         lb = closure.ghg_ceiling && closure.ceiling_mode === :cap ? 0.0 : -Inf)
     var!(M, :ghgtarget, (); start = C.ghg0, fixed = true)
     for (em, ag) in C.emiflag
         var!(M, :temi0, (em, ag); start = 0.0, fixed = true)
@@ -242,8 +248,56 @@ function add_emissions!(M::MModel)
     end
     ghg = V(M, :emighg)
     eq!(M, "E_emighg", ghg - sum(V(M, :emitot, em) for em in C.em), ghg)                            # eq. 240 (all gases in CO2e)
-    # emission ceiling closure: the carbon tax clears the cap (GAMS emiGHG.fx with tEmiD0 free)
-    eq!(M, "E_ghgceiling", ghg - V(M, :ghgtarget), V(M, :temid0))
+    # emission ceiling closure, active while temid0 is free: cap − emissions ⟂ carbon tax. The cap is the
+    # permit supply, so the pair is supply − demand ⟂ price: with temid0 ≥ 0 (`ceiling_mode = :cap`)
+    # emissions stay at or below the cap and the tax is zero when the cap is slack; with temid0 free
+    # (`:equality`, GAMS emiGHG.fx with tEmiD0 free) the equation holds emissions at the cap. The gap is
+    # a share of benchmark emissions: written in Mt, PATH's first attempt failed more often (a DZA 10 %
+    # cap over 2018-2020 took 27 s against 11 s scaled).
+    eq!(M, "E_ghgceiling", (V(M, :ghgtarget) - ghg) / C.ghg0, V(M, :temid0))
+    return M
+end
+
+_check_ceiling_mode(mode::Symbol) =
+    mode in (:cap, :equality) || error("ceiling_mode must be :cap or :equality, got :$mode")
+
+"""
+    set_ghg_ceiling!(M, on::Bool; mode = :cap, floor = 0.0) -> M
+
+Switch the emission ceiling closure in place (MCP mode). `on = true` frees the carbon tax `temid0`
+against `E_ghgceiling`, with the cap in the fixed variable `ghgtarget` (Mt CO2e):
+
+* `mode = :cap` — a ceiling, `temid0 ≥ floor ⟂ ghgtarget − emighg ≥ 0`: while emissions are below
+  the cap the tax stays at `floor`, and when the cap binds the tax rises to the level that holds
+  emissions at it. `floor` (model currency per Mt, `carbon_tax_rate`) is 0 by default — a pure
+  cap — or a carbon-price floor under the cap.
+* `mode = :equality` — emissions are held at `ghgtarget` and the tax is free: it turns negative (a
+  subsidy to emit) when other shocks cut emissions below the target. `floor` is ignored.
+
+`on = false` fixes `temid0` at its current level (it is the carbon-tax instrument again; set it with
+`setfix!`). `apply_closure!` calls this with `Closure(ghg_ceiling, ceiling_mode)`.
+"""
+function set_ghg_ceiling!(M::MModel, on::Bool; mode::Symbol = :cap, floor::Real = 0.0)
+    hasemi(M.C) || (on ? error("ghg_ceiling closure requires emission data (calibrate_emissions!)") : return M)
+    _check_ceiling_mode(mode)
+    t = V(M, :temid0)
+    if !on
+        is_fixed(t) || fix(t, start_value(t); force = true)
+        return M
+    end
+    if M.mode != :mcp           # NLP: the equations were chosen at build time; only an equality built in is accepted
+        (is_fixed(t) || mode === :cap) &&
+            error("in NLP mode the emission ceiling is set at build time: build_model(C; mode = :nlp, " *
+                  "closure = Closure(ghg_ceiling = true, ceiling_mode = :equality))")
+        return M
+    end
+    is_fixed(t) && unfix(t)
+    if mode === :cap
+        set_lower_bound(t, floor)
+        start_value(t) < floor && set_start_value(t, floor)
+    else
+        has_lower_bound(t) && delete_lower_bound(t)
+    end
     return M
 end
 

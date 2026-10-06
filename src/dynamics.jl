@@ -107,17 +107,20 @@ target path and labour productivity `chil` is endogenous. With a `baseline` (a `
 baseline path and GDP is endogenous. `shock!(M, year)` is called before each solve,
 `on_period(year, summary)` after each solved year, and `abort[]` (a `Ref{Bool}`) is checked before
 each year: when set, the run stops and returns the years solved so far. `solve_opts` are passed
-to `solve!` (e.g. `(time_limit = 60, max_steps = 8)`). A failed year raises an error.
+to `solve!` (e.g. `(time_limit = 60, max_steps = 8)`). `ghg_ceiling = true` frees the carbon tax
+against `ghgtarget` for the whole run, as a ceiling by default (`ceiling_mode`, see
+`set_ghg_ceiling!`). A failed year raises an error.
 Returns a `DynResult` with the long-format results and the macro summary per year.
 """
 function run_dynamic!(M::MModel, D::Drivers; scenario::AbstractString = "bau", baseline = nothing,
                       shock! = nothing, solver::Symbol = :path, verbose::Bool = true, tol = 1e-8,
-                      govbal_target::Bool = false, ghg_ceiling::Bool = false,
+                      govbal_target::Bool = false, ghg_ceiling::Bool = false, ceiling_mode::Symbol = :cap,
                       on_period = nothing, abort = nothing, solve_opts::NamedTuple = (;))
     C = M.C
     isbase = baseline === nothing
     chilpath = isbase ? nothing : baseline isa DynResult ? baseline.chil : baseline
-    apply_closure!(M, Closure(gdp_target = isbase, govbal_target = govbal_target, ghg_ceiling = ghg_ceiling))
+    apply_closure!(M, Closure(gdp_target = isbase, govbal_target = govbal_target, ghg_ceiling = ghg_ceiling,
+                              ceiling_mode = ceiling_mode))
     st = DynState(debtstk_dom = C.debtstk0["dom"], debtstk_for = C.debtstk0["for"])
     rows = DataFrame[]; summ = NamedTuple[]
     M.year = C.year0

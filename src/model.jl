@@ -26,11 +26,17 @@ end
 """
 Closure switches. `gdp_target = true` fixes real GDP to `rgdptarget` and frees the labour
 productivity shifter `chil` (baseline mode); otherwise `chil` is fixed and GDP is endogenous.
+`ghg_ceiling = true` frees the carbon tax `temid0` against the emission target `ghgtarget`;
+`ceiling_mode` decides what the target is (see `set_ghg_ceiling!`): `:cap` (the default) a
+ceiling — `temid0 ≥ 0 ⟂ ghgtarget − emighg ≥ 0`, the tax is zero while emissions are below the
+cap — and `:equality` emissions held at the target with the tax free (negative when other
+shocks cut emissions further; GAMS `emiGHG.fx`).
 """
 Base.@kwdef struct Closure
     gdp_target::Bool = false
     govbal_target::Bool = false     # fix the government balance (share of GDP) and free the direct-tax shifter tdr
-    ghg_ceiling::Bool = false       # fix total GHG emissions (`ghgtarget`) and free the carbon tax `temid0`
+    ghg_ceiling::Bool = false       # free the carbon tax `temid0` against the emission target `ghgtarget`
+    ceiling_mode::Symbol = :cap     # :cap (temid0 ≥ 0, emissions ≤ ghgtarget) or :equality (temid0 free, emissions = ghgtarget)
 end
 
 # ---------------------------------------------------------------------------------------------
@@ -116,7 +122,7 @@ function apply_closure!(M::MModel, closure::Closure)
     swap!(V(M, :chil), closure.gdp_target)
     swap!(V(M, :tdr), closure.govbal_target)
     if hasemi(M.C)
-        swap!(V(M, :temid0), closure.ghg_ceiling)
+        set_ghg_ceiling!(M, closure.ghg_ceiling; mode = closure.ceiling_mode)
     elseif closure.ghg_ceiling
         error("ghg_ceiling closure requires emission data (calibrate_emissions!)")
     end

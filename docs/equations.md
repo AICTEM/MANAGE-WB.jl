@@ -134,5 +134,5 @@ Mt CO2e, so `p_emiConv` is 1 and `emighg` is the plain sum over gases.
 | 237-239 | `e_dCarbon`, `e_lCovArea`, `e_builtupArea` | — | | land cover not implemented |
 | 240 | `e_emiGHG` | `E_emighg` | `emighg` | |
 | 241 | `e_emiInt` | — | | reporting |
-| ceiling | `emiGHG.fx`, `tEmiD0` free (`GHGMitigation.inc`) | `E_ghgceiling` | `temid0` | active under `Closure(ghg_ceiling = true)`; `ghgtarget` fixed |
+| ceiling | `emiGHG.fx`, `tEmiD0` free (`GHGMitigation.inc`) | `E_ghgceiling`: `(ghgtarget − emighg) / ghg0` | `temid0` | active under `Closure(ghg_ceiling = true)` / `set_ghg_ceiling!`, `ghgtarget` fixed. Default `ceiling_mode = :cap`: `temid0 ≥ 0`, so the pair is `ghgtarget − emighg ≥ 0 ⟂ temid0 ≥ 0` (permit supply − demand ⟂ permit price): the tax is 0 while the cap is slack and emissions never exceed it; a price floor is the bound itself (`floor`). `:equality` drops the bound: emissions = `ghgtarget` with a free tax, the GAMS `emiGHG.fx`, negative when other shocks over-deliver. MCP only |
 | 242-247 | air pollution, MACC | — | | |
