@@ -100,7 +100,13 @@ parents with shares. Per nest: `σ` (`eps` = Leontief) and an `additive` flag.
 - (6)/(7) leaves: `xa[i,a] = xFac[i,a]`, `pxFac[i,a] = paf[i,a]`; factors `pxFac[fp,a] = pxFac_preTax[fp,a](1+τfac[a,fp])` (191).
 - (11)/(12) `xp[a] = xFac[top,a]`, `px[a] = pxFac[top,a]`, `pp[a] = (1+τprd[a]+τpsb[a]) px[a]`.
 - (10) productivity `λ[n,a] = χF[n] χA[a] χFA[n,a] (1+χL)[n∈l] (1+χK)[n∈cap] ...` collapsed to
-  exogenous shifters plus the scalar labour shifter `chiL` used for baseline GDP targeting.
+  `lamf[n]` (χF), the scalar labour shifter `chiL` used for baseline GDP targeting and, at the top
+  nest only, the activity TFP `lama[a]` = χFA[f-top,a] (the shifter GAMS's fixEnergy/fixPowerMix
+  closures drive). As in GAMS (1)/(2), the top's λ multiplies its children's λ in their demand from
+  the top and divides the top price, so it is Hicks-neutral: `lama = 1.05` cuts unit cost by 1/1.05
+  at given input prices. χA, which multiplies EVERY nest of the activity, is not represented: with
+  leaves 2-4 nests deep it compounded to a 10-15 % unit-cost cut for "+5 %" (until 2026-11-05 `lama`
+  did that, on every node below the top).
 - Skipped: twists (8-9), mark-ups, yield targeting (13), differentiated labour productivity (14-17).
 
 ### 3.2 Make matrix and commodity supply
@@ -293,6 +299,7 @@ savings negative for DZA); `debt` account: `g→debt` new borrowing, `debt→g` 
 
 - [x] Phase 9 — 2023 country databases (branch `country-databases`): `src/database.jl`, CGE-SAMs exporter `R/11_export_manage.R`, 169 databases, batch check `validation/manage_export_check/` in the pipeline (all 169 solve the benchmark with real GDP ≤ 1e-6, a 50 % tariff cut and a two-year baseline; a 30 USD/t carbon tax solves for 168); `run_dynamic!` gains `on_period`, `abort`, `solve_opts` and accepts a cached `chil` path as `baseline` (for embedding in the National Policy Simulator).
 - [x] Phase 10 — Solve and ceiling fixes from the simulator integration (branch `fix/solve-and-ceiling`): the emission cap is a ceiling, `ghgtarget − emighg ⟂ temid0 ≥ 0` (`ceiling_mode = :cap`, default; `:equality` keeps the GAMS `emiGHG.fx`), with `set_ghg_ceiling!` and a price floor; `run_dynamic!` accepts ALMOST_LOCALLY_SOLVED like `solve!` and records each year's status in `summary.status`; `solve!`'s `time_limit` is a budget for the whole call, continuation included (GHA 2011 at 30 USD/t with a 10 s limit: 10.2 s, was 54 s); tests in `test/solve_and_ceiling.jl`.
+- [x] Phase 11 — Activity TFP applied once (branch `fix/tfp-top-nest`): `lama` is the top nest's Hicks-neutral shifter (χFA[f-top,a]) instead of a factor on every lower nest; `add_ces_tree!(...; toplam)` carries the GAMS `fpTop` terms of (1)/(2). On DZA 2017 a uniform `lama = 1.05` raises static real GDP 8.4 % (Hulten's first order 7.2 %); baselines are unchanged (`lama = 1` there). Test "activity TFP lama".
 
 ## 7b. Findings from the DZA runs
 

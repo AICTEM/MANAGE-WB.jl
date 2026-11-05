@@ -99,7 +99,7 @@ Instruments (fixed variables; rates are ad valorem shares unless stated):
 | Government real spending share of GDP | `:rshrgdp` | `C.S.gov` |
 | Foreign saving / GDP | `:savfgdp` | |
 | World import / export price | `:pwmrow`, `:pwerow` | commodity |
-| Activity TFP | `:lama` | activity |
+| Activity TFP (Hicks-neutral, top nest: 1.05 = unit cost / 1.05 at given input prices) | `:lama` | activity |
 | Factor-augmenting productivity | `:lamf` | production nest node |
 | Factor supply shifter | `:atfmsup` | factor |
 | Transfers from abroad | `:rowtransfers` | institution |

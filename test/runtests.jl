@@ -68,6 +68,24 @@ end
     @test isapprox(level(M, :xm, "c-mvh"), xm1; rtol = 1e-6)
 end
 
+@testset "activity TFP lama: Hicks-neutral, once at the top nest" begin
+    M = build_model(C; mode = :mcp)
+    r0 = residuals(M).residual
+    for a in S.a; setfix!(M, :lama, a, 1.05); end
+    df = residuals(M)
+    moved = df.equation[abs.(df.residual .- r0) .> 1e-9]
+    top = Set(vcat(["P_$(a)_p[$(C.ptree[a].top)]" for a in S.a],
+                   ["P_$(a)_x[$n]" for a in S.a for n in C.ptree[a].children[C.ptree[a].top]]))
+    @test !isempty(moved) && all(in(top), moved)          # no lower nest sees the shifter
+    a = first(S.a)
+    @test isapprox(df.residual[df.equation .== "P_$(a)_p[f-top]"][1], 0.05 * C.px0[a]; rtol = 1e-10)
+    @test solve!(M) in (MOI.LOCALLY_SOLVED, MOI.OPTIMAL)
+    # real GDP rises by about the Domar-weighted gain (Hulten: gross output / GDP × log 1.05, 7.2 %),
+    # a little more through labour supply; compounded over the nests it was about three times that
+    hulten = sum(C.xp0[a] * C.px0[a] for a in S.a) / C.gdp0 * log(1.05)
+    @test hulten < level(M, :rgdpmp) / C.gdp0 - 1 < 1.5 * hulten
+end
+
 @testset "Ipopt feasibility formulation" begin
     M = build_model(C; mode = :nlp)
     for i in C.iimp; setfix!(M, :timp, i, 0.5 * C.timp[i]); end

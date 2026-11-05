@@ -15,7 +15,7 @@ variable each equation is paired with (the variable that is dropped from the sys
 | 6 | `e_xap` | — | — | `xa[i,a]` is the leaf `xfac[i,a]` itself |
 | 7 | `e_pap` | `P_pap[i,a]` | `pxfac[i,a]` | `pxfac = paf = (1+tpaf) pa + Σ_em temi·emical·ρ` |
 | 8-9 | `e_twist`, `e_shrxFac` | — | | twists not implemented |
-| 10 | `e_lambdaXfac` | `lambda(M,n,a)` expression | | `lamf[n]·lama[a]·(1+chil)[n∈l]` |
+| 10 | `e_lambdaXfac` | `lambda(M,n,a)` expression | | `lamf[n]·(1+chil)[n∈l]`, times `lama[a]` at `f-top` only (Hicks-neutral TFP, GAMS `chixFacFA("f-top",a)`; `e_xfac`/`e_pxfac` apply the top's λ once). GAMS `chixFacA` (every nest) not represented |
 | 11 | `e_px` | (identity) | | `px = pxfac[f-top,a]`, `xp = xfac[f-top,a]` |
 | 12 | `e_pp` | `P_pp[a]` | `pp[a]` | `(1+tprd+tpsb) px` + output-linked emission taxes |
 | 13-17 | yield, diff. labour productivity, land/natres/cap productivity | — | | |
