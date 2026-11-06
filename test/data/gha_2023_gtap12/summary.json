@@ -11,8 +11,18 @@
   "n_sectors": 65,
   "n_active_activities": 65,
   "gdp_mp": 80546.1625349298,
-  "capoutrate0": 1.7616095684691,
-  "depr0": 0.0400000008258987,
+  "capoutrate0": 1.32538467680167,
+  "depr0": 0.03,
+  "capital": {
+    "rule": "steady state: depreciation = I/K - g at GTAP's K, bounded to [0.03, 0.08]; K = I/(g + depreciation) where bound",
+    "growth": 0.0479845297219972,
+    "growth_years": "2024-2035",
+    "investment_gdp": 0.10335950072112,
+    "capoutrate_gtap": 1.7616095684691,
+    "depr_gtap": 0.0400000008258987,
+    "depr_unbounded": 0.010688800947376,
+    "stock_reset": true
+  },
   "institutions": {
     "gov_saving_to_hh_transfer": 10543.2337112079,
     "foreign_saving_to_hh_transfer": 4351.96262948941,
@@ -35,10 +45,62 @@
       "f-gas": 1.30585741129326
     },
     "inventory_source": "CAIT",
-    "inventory_year": 2021
+    "inventory_year": 2021,
+    "intensity": {
+      "gdp_kg_per_usd": 0.519820045817031,
+      "total_mt_co2e": 41.8695098992933,
+      "unscaled_gases": "f-gas",
+      "unscaled_mt_co2e": 1.30585741129326,
+      "top_activities": [
+        {
+          "activity": "ctl",
+          "kg_per_usd": 40.7,
+          "mt_co2e": 5.34,
+          "output_musd": 131
+        },
+        {
+          "activity": "nmm",
+          "kg_per_usd": 5.79,
+          "mt_co2e": 1.61,
+          "output_musd": 278
+        },
+        {
+          "activity": "oap",
+          "kg_per_usd": 3.44,
+          "mt_co2e": 1.33,
+          "output_musd": 387
+        },
+        {
+          "activity": "wtr",
+          "kg_per_usd": 2.99,
+          "mt_co2e": 3.54,
+          "output_musd": 1180
+        },
+        {
+          "activity": "ely",
+          "kg_per_usd": 1.97,
+          "mt_co2e": 6.95,
+          "output_musd": 3520
+        }
+      ]
+    }
   },
   "gdp_growth": "World Bank MFMod",
   "population": "UN (unPop.gdx)",
-  "caveats": ["electricity is one sector (GTAP 12), not the template's GTAP-Power technologies", "household demand and Armington elasticities from GTAP 12; nests and other parameters are the template's defaults", "non-CO2 emission structure from GTAP 11.1 2017 (gha)", "emissions scaled by gas to the CAIT inventory of 2021 (excl. LULUCF)", "MFMod projections are the 2022 vintage shipped with the GAMS model", "government saving of 10543 mn USD booked as transfer to households (gtapSamV6 rule)", "4352 mn USD of foreign saving rebooked as transfer to households (gtapSamV6 rule)", "no government debt stocks (debt service zero)"],
-  "built": "2026-10-04 16:04:56"
+  "unemployment": {
+    "rate": 0.02829,
+    "year": 2023,
+    "source": "ILOSTAT UNE_2EAP_SEX_AGE_RT_A, ILO modelled estimates, age 15+ (indicator-UNE_2EAP_SEX_AGE_RT_A-code-raw-20251202T1233-1.csv)",
+    "by_skill": {
+      "LAB_UNSK": 0.02736,
+      "LAB_SK": 0.0374,
+      "labour_force_share_LAB_SK": 0.09226,
+      "year": 2023,
+      "source": "ILOSTAT UNE_TUNE_SEX_EDU_NB_A / EAP_TEAP_SEX_EDU_NB_A, source BB:16203, 2023 (education as the skill proxy: advanced = skilled), scaled to the modelled total",
+      "note": "education as the proxy for the occupation-based GTAP skill split (advanced education = skilled); survey ratio scaled to the total rate"
+    }
+  },
+  "data_caveats": [],
+  "caveats": ["electricity is one sector (GTAP 12), not the template's GTAP-Power technologies", "household demand and Armington elasticities from GTAP 12; nests and other parameters are the template's defaults", "non-CO2 emission structure from GTAP 11.1 2017 (gha)", "emissions scaled by gas to the CAIT inventory of 2021 (excl. LULUCF)", "MFMod projections are the 2022 vintage shipped with the GAMS model", "capital stock set to the steady state I / (g + depreciation) = 1.33 x GDP: GTAP 12's 1.76 x GDP implies depreciation of 1.1 % at 4.8 % growth, outside 3-8 %", "government saving of 10543 mn USD booked as transfer to households (gtapSamV6 rule)", "4352 mn USD of foreign saving rebooked as transfer to households (gtapSamV6 rule)", "no government debt stocks (debt service zero)"],
+  "built": "2026-11-05 17:53:08"
 }
