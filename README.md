@@ -111,6 +111,7 @@ government debt; the GAMS GTAP converter's saving rules (positive government sav
 transfer to households; household dissaving is partly rebooked against foreign saving); the MFMod
 projections are the 2022 vintage shipped with the GAMS model. Each database's `summary.json`
 lists its caveats.
+The input data contract (files, account grammar, calibration, requirements) is [DATA.md](DATA.md).
 
 ## Other GTAP 9 regions
 
