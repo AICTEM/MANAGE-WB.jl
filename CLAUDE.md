@@ -49,7 +49,9 @@ Pipeline: `read_bridge` → `aggregate_sam`/`model_sets` → `calibrate` (return
 - Never call `JuMP.value` after modifying the model; `solve!` copies the solution into start values
   (`warmstart!`) and everything reads `start_value`. `M.lastsol` keeps the last solved point.
 - `solve!` falls back to a continuation on the fixed variables (2, 4, ... 32 steps from the last
-  solved point) when PATH fails; large shocks (e.g. −60% oil and gas export prices) need it.
+  solved point) when PATH fails; large shocks (e.g. −60% oil and gas export prices) need it. It
+  also moves any bound of a free variable that the last solution violates — the carbon-price
+  floor under an emission cap (`set_ghg_ceiling!`) when it rose since last year.
   `time_limit` is the budget of the whole call (each PATH call gets what is left; `TIME_LIMIT` when
   it runs out). `run_dynamic!` accepts what `solve!` accepts (`_ok`: LOCALLY_SOLVED, OPTIMAL,
   ALMOST_LOCALLY_SOLVED — the last from Ipopt only) and records each year's status in `summary.status`.

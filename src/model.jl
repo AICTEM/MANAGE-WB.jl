@@ -183,7 +183,8 @@ end
 Solve the model in place and return the termination status (`LOCALLY_SOLVED`, `OPTIMAL` and
 `ALMOST_LOCALLY_SOLVED` count as solved, here and in `run_dynamic!`). When the solver fails, a
 continuation on the fixed variables moves them from the last solved point to the requested one in
-2, 4, ... `max_steps` steps. `time_limit` (seconds) is the budget of the WHOLE call, continuation included:
+2, 4, ... `max_steps` steps, together with any bound of a free variable that the last solution
+violates (the carbon-price floor under an emission cap, `set_ghg_ceiling!`, when it rose since). `time_limit` (seconds) is the budget of the WHOLE call, continuation included:
 every solver call gets the time that is left, and when it runs out the continuation stops and
 `solve!` returns `TIME_LIMIT` (the fixed variables are back at their requested values, the start
 values at the last attempt). Checks the Walras residual after every successful solve.
@@ -201,8 +202,17 @@ function solve!(M::MModel; solver::Symbol = (M.mode == :mcp ? :path : :ipopt), t
     target = Dict(v => fix_value(v) for v in fixedvars)
     from = Dict(v => M.lastsol[v] for v in fixedvars)
     moving = [v for v in fixedvars if abs(target[v] - from[v]) > 1e-12 * max(1.0, abs(from[v]))]
-    if isempty(moving)
-        @warn "solve failed ($st) and no fixed variable changed since the last solution; nothing to continue on"
+    # ... and on the bounds of free variables that cut off the last solution (a carbon-price floor
+    # under an emission cap that rose since last year): from the last solved level to the bound
+    cut(x, b) = abs(x - b) > 1e-12 * max(1.0, abs(b))
+    lbs = [(v, M.lastsol[v], lower_bound(v)) for v in all_variables(M.m)
+           if !is_fixed(v) && has_lower_bound(v) && M.lastsol[v] < lower_bound(v) && cut(M.lastsol[v], lower_bound(v))]
+    ubs = [(v, M.lastsol[v], upper_bound(v)) for v in all_variables(M.m)
+           if !is_fixed(v) && has_upper_bound(v) && M.lastsol[v] > upper_bound(v) && cut(M.lastsol[v], upper_bound(v))]
+    bounds!(λ) = (for (v, a, b) in lbs; set_lower_bound(v, a + λ * (b - a)); end;
+                  for (v, a, b) in ubs; set_upper_bound(v, a + λ * (b - a)); end)
+    if isempty(moving) && isempty(lbs) && isempty(ubs)
+        @warn "solve failed ($st) and no fixed variable or bound changed since the last solution; nothing to continue on"
         return st
     end
     first_st = st
@@ -218,6 +228,7 @@ function solve!(M::MModel; solver::Symbol = (M.mode == :mcp ? :path : :ipopt), t
         for k in 1:nsteps
             λ = k / nsteps
             for v in moving; setfix!(v, from[v] + λ * (target[v] - from[v])); end
+            bounds!(λ)
             st = time() < deadline ? once!() : MOI.TIME_LIMIT
             if !_ok(st)
                 failed = true
@@ -231,6 +242,7 @@ function solve!(M::MModel; solver::Symbol = (M.mode == :mcp ? :path : :ipopt), t
         nsteps *= 2
     end
     for v in moving; setfix!(v, target[v]); end
+    bounds!(1.0)
     if ran_out
         @warn "solve! used up its time budget of $(time_limit) s (first attempt: $first_st; " *
               (tried ? "the continuation stopped at $nsteps steps)" : "no time left for the continuation)")

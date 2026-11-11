@@ -65,6 +65,26 @@ const GHA23 = joinpath(@__DIR__, "data", "gha_2023_gtap12")
     @test isapprox(cap.summary.ghg[4], target[3]; rtol = 1e-8)
 end
 
+@testset "solve!: the continuation moves a price floor that rose under a cap" begin
+    # Ghana 2023: a carbon tax of 0, 25, 50 US$/t in 2024-2026 and, from 2026, a 5 % cap that it
+    # leaves slack. In 2026 the tax becomes the cap's floor, a lower bound on the free temid0 that
+    # jumps from last year's 25 to 50; the first PATH attempt fails, and a continuation on the
+    # fixed variables alone faced the whole jump at every step (ITERATION_LIMIT after 8 steps).
+    # It now moves the bound too; the price ends at its floor, emissions below the cap.
+    db = load_database(GHA23); C = db.C
+    D = database_drivers(GHA23, C; lastyear = 2026)
+    bau = run_dynamic!(build_model(C), D; verbose = false)
+    price = Dict(2024 => 0.0, 2025 => 25.0, 2026 => 50.0)
+    shock!(M, y) = y < 2026 ? setfix!(M, :temid0, carbon_tax_rate(C, price[y])) :
+        (set_ghg_ceiling!(M, true; floor = carbon_tax_rate(C, price[y]));
+         setfix!(M, :ghgtarget, 0.95 * bau.summary.ghg[y - 2022]))
+    sim = run_dynamic!(build_model(C), D; scenario = "floor", baseline = bau, verbose = false, shock!,
+                       solve_opts = (time_limit = 60, max_steps = 8))
+    @test sim.summary.status[end] == "LOCALLY_SOLVED"
+    @test isapprox(sim.summary.ctax[end], carbon_tax_rate(C, 50.0); rtol = 1e-8)
+    @test sim.summary.ghg[end] < 0.95 * bau.summary.ghg[end]
+end
+
 @testset "run_dynamic! statuses: ALMOST_LOCALLY_SOLVED is a solved year" begin
     db = load_database(GHA23; emissions = false); C = db.C
     D = database_drivers(GHA23, C; lastyear = 2024)
