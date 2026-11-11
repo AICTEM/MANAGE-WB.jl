@@ -14,7 +14,8 @@ from GTAP 9, and reads the 2023 country databases (167 economies) that the CGE-S
 exports for it.
 
 Greenhouse-gas emissions (by commodity use, factor use and output, from the GTAP 9 satellite
-accounts scaled to the CAIT inventory) and a carbon tax or emission ceiling are available as an
+accounts for the bridge datasets and GTAP 12 / GTAP 11.1 for the 2023 databases, scaled to the
+CAIT inventory, EDGAR where CAIT lacks the country) and a carbon tax or emission ceiling are available as an
 add-on (`calibrate_emissions!`, `examples/06_carbon_tax.jl`).
 
 See [PLAN.md](PLAN.md) for scope, equations, design decisions and the list of features that are
@@ -140,7 +141,7 @@ julia --project=. tools/gtap_emissions.jl DZA XNF   # Algeria: GTAP 9 proxy regi
 | `src/emissions.jl` | Emission data mapping and calibration, emission equations, carbon tax and ceiling closure |
 | `src/dynamics.jl`, `src/results.jl` | Recursive dynamics, drivers, long-format results |
 | `src/database.jl` | Country databases from the CGE-SAMs pipeline (`read_database`, `load_database`, `database_drivers`) |
-| `data/DZA/`, `data/GHA/` | Bridge file plus GDP-growth, population and debt series, GTAP 9 emissions and CAIT inventory extracted from the GDX files |
+| `data/DZA/`, `data/GHA/` | Bridge file plus GDP-growth and population series (Algeria's `debt_DZA.csv` is not read), GTAP 9 emissions and CAIT inventory extracted from the GDX files |
 | `data/templates/`, `data/<iso3>_2023_<family>/` | GTAP-Power bridge template; 2023 country databases exported by the CGE-SAMs pipeline (git-ignored, listed in `data/registry.csv`) |
 | `tools/` | GDX library build/convert scripts, `gtap_to_bridge.jl` (GTAP 9 → bridge file), `gtap_emissions.jl` (GTAP 9 emissions + CAIT inventory) |
 | `docs/equations.md` | Equation-by-equation map between the GAMS model and this code |

@@ -80,7 +80,7 @@ tutorial's integer-position SAM arithmetic, the CGE repo's hard-coded Excel cell
 - **2023 country databases (CGE-SAMs pipeline):** `~/Documents/Data/CGE` (`AEILabs/CGE-SAMs`)
   builds one master SAM per country from GTAP 12 (2023) or EMERGING 2023 levels × GTAP 12
   structure and exports it to every model. `R/11_export_manage.R` writes
-  `data/<iso3>_2023_<family>/` (144 `gtap12` countries, 25 `hybrid` economies) and
+  `data/<iso3>_2023_<family>/` (142 `gtap12` countries, 25 `hybrid` economies) and
   `data/registry.csv`; `R/04e_gtap111_nco2.R` supplies the non-CO2 emission structure (GTAP 12 ships
   none). See §3.10 and the pipeline README §4.
 
@@ -193,8 +193,8 @@ MACC, participation shares `p_phiEmi`, the Mtoe re-pricing of energy quantities,
 template (`data/templates/BridgeFile_GTAP_POW_template.xlsx`, identical to the Algeria bridge file)
 plus `params.csv`, `elasticities.csv`, emission, inventory, GDP-growth and population CSVs.
 `read_database` keeps the template's sets, maps, nests and default parameters and replaces:
-the SAM; the Algeria-specific settings (base year, `inscale`, `capoutrate0` = VKB/GDP, `depr0` =
-VDEP/VKB, debt stocks and rates zero, the `actPar` activity depreciation rates cleared, the
+the SAM; the Algeria-specific settings (base year, `inscale`, `capoutrate0` and `depr0` from the
+exporter's steady-state rule (DATA.md §2.2; VKB/GDP and VDEP/VKB until 2026-11-05), debt stocks and rates zero, the `actPar` activity depreciation rates cleared, the
 `GDPComposition` projection dropped); the household income and price elasticity targets of the top
 demand bundles (`hohPar`, from the country's GTAP CDE parameters with the gtapSamV6.gms formulas,
 `cde_targets`); the Armington and CET elasticities (`comPar` sigmam0 = omegax0 = ESBD). Accounts
@@ -211,33 +211,34 @@ Small economies get a finer `inscale` so that model GDP is at least about 10.
 
 ```
 MANAGE-WB.jl/
-├── Project.toml            deps: JuMP, PATHSolver, Ipopt, XLSX, DataFrames, CSV, ForwardDiff, NLsolve
+├── Project.toml            deps: JuMP, PATHSolver, Ipopt, XLSX, DataFrames, CSV, ForwardDiff, NLsolve, PrettyTables
 ├── src/MANAGE.jl           module: includes below, exports the pipeline
-│   ├── sets.jl             Sets struct (Vector{String} per set + membership helpers)
-│   ├── bridge.jl           read the bridge workbook via its Layout sheet → BridgeData
-│   ├── sam.jl              proto→model aggregation (mapis), scaling, balance checks, SAM accessors
-│   ├── nests.jl            NestTree: parse pnest / mapK / fmNest into parent→children share tables
-│   ├── calibration.jl      benchmark values (prices 1, quantities = SAM), share parameters, tax rates
+│   ├── bridge.jl           read the bridge workbook via its Layout sheet → Bridge
+│   ├── sam.jl              SAM struct: proto→model aggregation (mapis), scaling, balance checks; model_sets
+│   ├── nests.jl            parse pnest / mapK / fmNest into NestSpec / FmSpec share tables
+│   ├── calibration.jl      Calib and Tree: benchmark values (prices 1, quantities = SAM), shares, tax rates
 │   ├── cde.jl              CDE demand system: elasticities, calibration of b/e from targets
-│   ├── variables.jl        all JuMP variables (Dict{Tuple,VariableRef} containers, start values, bounds)
+│   ├── database.jl         2023 country databases: read_database, load_database, database_drivers (§3.10)
+│   ├── emissions.jl        emission coefficients, carbon tax, emission ceiling (§3.9)
+│   ├── variables.jl        all JuMP variables (containers, start values, bounds)
 │   ├── eq_production.jl    3.1, 3.2         eq_income.jl     3.3
 │   ├── eq_demand.jl        3.4              eq_trade.jl      3.5
 │   ├── eq_factors.jl       3.6              eq_macro.jl      3.7 + closure target equations
-│   ├── closure.jl          Closure struct, apply_closure! (fix/unfix), squareness check
-│   ├── solve.jl            build_model, solve! (PATH or Ipopt), residual_at_start, Walras check
-│   ├── dynamics.jl         run_baseline!, run_scenario!, between-period updates, Shock API
-│   └── results.jl          results_long, results_wide, macro summary, CSV export
-├── data/DZA/               bridge file + projections (CSV) for the test economy
-├── tools/                  GDX build/convert scripts (bash), Python venv notes
-├── test/runtests.jl        see Section 6
-├── examples/               01_static_replication.jl, 02_tariff_shock.jl, 03_baseline_dynamic.jl
-└── docs/                   equation map GAMS ↔ Julia, closure table, data conventions
+│   ├── model.jl            MModel, Closure, build_model, apply_closure!, solve! (PATH or Ipopt, continuation), residuals
+│   ├── dynamics.jl         Drivers, run_dynamic!, update_period! (between-period updates)
+│   └── results.jl          long-format results, macro / sector / trade tables
+├── data/                   DZA/ and GHA/ bridge files + projections (CSV); templates/ (the GTAP-Power bridge);
+│                           <iso3>_2023_<family>/ and registry.csv (git-ignored, from the CGE-SAMs pipeline)
+├── tools/                  build_gdx.sh, gdx2csv.sh, gtap_to_bridge.jl (GTAP 9 bridges), gtap_emissions.jl
+├── test/                   runtests.jl (see Section 6), solve_and_ceiling.jl, data/gha_2023_gtap12/
+├── examples/               00_load_data.jl … 06_carbon_tax.jl
+└── docs/                   equations.md (GAMS ↔ Julia equation map), simulator_adapter_prompt.md
 ```
 
 Design rules:
 - Every equation is registered as `(name, expression, complementary variable)` through one helper
-  `@eq!(reg, :E_name, expr, var)`. `build_model(:PATH)` emits `expr ⟂ var`; `build_model(:Ipopt)`
-  emits `expr == 0` for every equation whose variable is not fixed, plus a dummy objective. The
+  `eq!(M, name, F, x)`. `build_model(C; mode = :mcp)` emits `F ⟂ x` (PATH); `mode = :nlp` (Ipopt)
+  emits `F == 0` for every equation whose variable is not fixed, plus a dummy objective. The
   pairing follows the GAMS `model_def.inc` pairs where they exist and the "variable the equation
   determines" otherwise.
 - Closure swaps are `(instrument variable, target equation)` pairs: the target equation is paired with
@@ -249,7 +250,8 @@ Design rules:
   elements that exist (nonzero SAM flows or nest membership), so zero rows never create variables.
 - `σ == 1` is nudged to `1 - 1e-4`; `eps` → `0` (Leontief handled by the generic formulas);
   `inf`/`+Inf` → `Inf` with explicit branch equations.
-- Prices and quantities that enter powers get lower bounds `1e-8`; everything else is free.
+- Prices and quantities that enter powers get lower bounds (`PLB = 1e-6`, `QLB = 1e-9`); everything
+  else is free.
 
 ## 5. Calibration details (from the DZA SAM structure)
 
@@ -271,7 +273,8 @@ savings negative for DZA); `debt` account: `g→debt` new borrowing, `debt→g` 
   from `i-cgds` row; `savfGDP` from `i-cgds→w`.
 - CDE: budget shares from `c→h` aggregated to bundles through `mapK`; `incElas0`/`prcElas0` from
   `hohPar`; `pop` from `unPop` (DZA 2017).
-- Capital stock from `capoutRate0` (`defPar`), depreciation from `actPar[:depr]`.
+- Capital stock from `capoutRate0` (`defPar`), depreciation from `actPar[:depr]`, else `depr0` (the
+  2023 databases clear the `actPar` rates, so `depr0` applies to every activity).
 
 ## 6. Verification strategy (tests in `test/runtests.jl`)
 
@@ -359,5 +362,6 @@ climate-change damages and IEC damages;
 fiscal-responsibility rule (221-223); alternative foreign-savings closures (195-200); air pollution;
 sensitivity (LHS) and stochastic (Monte Carlo) drivers; SAM estimation (`SAMest.gms`); the GUI;
 CCDR shock templates; power-mix targeting; energy-efficiency projections; for the 2023 databases,
-a GTAP-Power split of electricity (Ember shares are in the pipeline) and the 133-sector EMERGING
-family (`hybrid133`), which needs template rows for the EMERGING sectors.
+a GTAP-Power split of electricity (Ember shares are in the pipeline). The 133-sector EMERGING
+family (`hybrid133`) was decided against (2026-10-06): it would need template rows for the
+EMERGING sectors.
