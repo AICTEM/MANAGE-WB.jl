@@ -421,7 +421,7 @@ benchmark, not solved, and `years = 2024:lastyear`; the README and the EPS app r
 
 **Labour productivity is derived, not supplied.** In a baseline (`run_dynamic!` without
 `baseline`) real GDP is fixed to the target and `chil` is free (`eq_macro.jl:29`); `1 + chil`
-multiplies every labour input of every activity (`eq_production.jl:16-21`), so `chil` absorbs the
+multiplies every labour input of every activity (`eq_production.jl:17-22`), so `chil` absorbs the
 growth that capital and working-age labour do not explain. A scenario fixes `chil` to that path
 (the `DynResult` or its cached `Dict`) and GDP is endogenous. Government and investment real demand
 keep their benchmark shares of real GDP; foreign saving keeps its share of nominal GDP

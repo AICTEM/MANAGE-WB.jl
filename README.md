@@ -10,7 +10,7 @@ production / demand / factor-market nesting, elasticities), calibrates the bench
 square mixed complementarity problem in JuMP and solves it with PATH (or as a feasibility problem
 with Ipopt), and runs recursive-dynamic baselines and scenarios. It ships with the Algeria (DZA,
 2017, GTAP 11c POWER) dataset from the MANAGE-WB repository and a Ghana (GHA, 2011) dataset built
-from GTAP 9, and reads the 2023 country databases (169 economies) that the CGE-SAMs pipeline
+from GTAP 9, and reads the 2023 country databases (167 economies) that the CGE-SAMs pipeline
 exports for it.
 
 Greenhouse-gas emissions (by commodity use, factor use and output, from the GTAP 9 satellite
@@ -90,7 +90,8 @@ limits to every year of a dynamic run.
 ## Country databases (2023)
 
 The CGE-SAMs pipeline (`~/Documents/Data/CGE`, `R/11_export_manage.R`) exports a database for
-every GTAP 12 country (144) and for 25 economies GTAP 12 has only inside composite regions
+142 GTAP 12 countries (all but Haiti, Kyrgyzstan and Afghanistan, whose GTAP 12 data are wrong
+for them; `excluded_iso3` in the pipeline) and for 25 economies GTAP 12 has only inside composite regions
 (EMERGING 2023 levels × GTAP 12 structure), all with base year 2023, into
 `data/<iso3>_2023_<family>/` and lists them in `data/registry.csv` (both git-ignored; Ghana ships
 in `test/data/`). A database is the proto SAM in the account labels of the GTAP-Power bridge
@@ -106,8 +107,9 @@ bau = run_dynamic!(M, D)
 ```
 
 Differences from the Algeria template: GTAP 12 has one electricity sector (`a-ely`, which copies
-the template's transmission row in `fmNest`/`actPar`) instead of the GTAP-Power technologies; no
-government debt; the GAMS GTAP converter's saving rules (positive government saving becomes a
+the template's transmission row in `fmNest`/`actPar`) instead of the GTAP-Power technologies;
+capital calibrated as a steady state (depreciation = investment / capital − MFMod growth, within
+3–8 %, the stock reset where that binds; DATA.md §2.2); no government debt; the GAMS GTAP converter's saving rules (positive government saving becomes a
 transfer to households; household dissaving is partly rebooked against foreign saving); the MFMod
 projections are the 2022 vintage shipped with the GAMS model. Each database's `summary.json`
 lists its caveats.
