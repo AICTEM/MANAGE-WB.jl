@@ -9,11 +9,17 @@ function add_macro!(M::MModel)
     rexports = sum(C.pwe0[i] * V(M, :xe, i) for i in C.iexp; init = 0.0)
     rimports = sum(1.0 * V(M, :xm, i) for i in C.iimp; init = 0.0)
     gdp = V(M, :gdpmp); rgdp = V(M, :rgdpmp); pgdp = V(M, :pgdpmp)
-    eq!(M, "M_gdpmp", gdp - (sum(V(M, :yf, ag) for ag in FD) + er * exports - er * imports), gdp)
-    eq!(M, "M_rgdpmp", rgdp - (sum(V(M, :xfd, ag) for ag in FD) + rexports - rimports), rgdp)
+    fdem = sum(V(M, :yf, ag) for ag in FD); rfdem = sum(V(M, :xfd, ag) for ag in FD)
+    if haspowerinv(M)           # PowerLink(investment): power investment is final demand
+        fdem = fdem + power_investment_value(M); rfdem = rfdem + power_investment_real(M)
+    end
+    eq!(M, "M_gdpmp", gdp - (fdem + er * exports - er * imports), gdp)
+    eq!(M, "M_rgdpmp", rgdp - (rfdem + rexports - rimports), rgdp)
     eq!(M, "M_pgdpmp", pgdp * rgdp - gdp, pgdp)
     savf = V(M, :savf)
-    eq!(M, "M_savf", savf * er - V(M, :savfgdp) * gdp, savf)
+    fsav = V(M, :savfgdp) * gdp
+    haspowerinv(M) && (fsav = fsav + V(M, :phipowf) * power_investment_value(M))    # PowerLink(investment), foreign-financed share
+    eq!(M, "M_savf", savf * er - fsav, savf)
     # balance of payments in foreign currency (eq. 201); walras should be zero
     INST = inst(S)
     bop = exports + savf + sum(V(M, :rowtransfers, ins) for ins in INST) - imports -

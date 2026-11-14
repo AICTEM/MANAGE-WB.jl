@@ -11,6 +11,7 @@ function armington_demand(M::MModel, i)
     for ag in fd(S)
         hasv(M, :xa, (i, ag)) && push!(terms, V(M, :xa, (i, ag)))
     end
+    hasv(M, :xapow, i) && push!(terms, V(M, :xapow, i))          # PowerLink(investment)
     return terms
 end
 
@@ -18,12 +19,19 @@ function add_trade!(M::MModel)
     C = M.C; S = C.S; er = V(M, :er)
     for i in S.i
         hasd = i in C.idom; hasm = i in C.iimp; hase = i in C.iexp; hass = i in C.iact
+        # PowerLink(trade): a homogeneous good traded in contracted volumes (src/powerlink.jl)
+        link = i in M.power.trade
         # Armington composite (eqs. 123-125, 128)
         if i in C.iarm
             pa = V(M, :pa, i); xat = V(M, :xat, i); σ = C.sigmam[i]
             terms = armington_demand(M, i)
             eq!(M, "T_xat[$i]", xat - sum(terms), xat)
-            if hasd && hasm
+            if link && hasd && hasm       # volumes add up, imports at the domestic price before tariff
+                pd = V(M, :pd, i); pma = V(M, :pma, i); xm = V(M, :xm, i)
+                eq!(M, "T_xdd[$i]", V(M, :xd, i) - (xat - xm), V(M, :xd, i))
+                eq!(M, "T_xm[$i]", er * V(M, :pwm, i) - pd, xm)
+                eq!(M, "T_pa[$i]", pa * xat - (pd * V(M, :xd, i) + pma * xm), pa)
+            elseif hasd && hasm
                 pd = V(M, :pd, i); pma = V(M, :pma, i)
                 eq!(M, "T_xdd[$i]", V(M, :xd, i) - C.ad[i] * (pa / pd)^σ * xat, V(M, :xd, i))
                 eq!(M, "T_xm[$i]", V(M, :xm, i) - C.am[i] * (pa / pma)^σ * xat, V(M, :xm, i))
@@ -65,7 +73,7 @@ function add_trade!(M::MModel)
         # CET allocation of supply between domestic sales and exports (eqs. 143-147)
         if hass
             xs = V(M, :xs, i); ps = V(M, :ps, i); ω = C.omegax[i]
-            if hasd && hase && isfinite(ω)
+            if hasd && hase && isfinite(ω) && !link
                 pd = V(M, :pd, i); pe = V(M, :pe, i)
                 eq!(M, "T_xds[$i]", C.gd[i] * (pd / ps)^ω * xs - V(M, :xd, i), pd)          # supply − demand ⟂ pd
                 eq!(M, "T_eds[$i]", V(M, :xe, i) - C.ge[i] * (pe / ps)^ω * xs, V(M, :xe, i))

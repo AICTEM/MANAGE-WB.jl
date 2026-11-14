@@ -6,6 +6,30 @@
 
 const PATH_COURTESY_LICENSE = "1259252040&Courtesy&&&USR&GEN2035&5_1_2026&1000&PATH&GEN&31_12_2035&0_0_0&6000&0_0"
 
+"""
+    PowerLink(; trade = String[], investment = :none, invcomm = ["c-cns", "c-eeq", "c-ome"],
+              coef = String[], mix = "")
+
+Power-link options for `build_model(C; power = PowerLink(...))`, all off by default:
+
+* `trade`: commodities whose export and import volumes are exogenous (`set_trade!`); the commodity
+  is homogeneous (law of one price, volumes add up) and its world prices `pwerow`, `pwmrow` become
+  endogenous, equal to the domestic price before trade taxes.
+* `investment`: `:savings`, `:foreign` or `:government` adds an exogenous investment demand
+  `xapow[i]` for the commodities `invcomm` (`set_power_investment!`) financed that way
+  (`set_power_finance!`); `:none` leaves it out.
+* `coef`: activities whose inputs get requirement indices `coefa[(input, a)]` (`set_input_coefs!`).
+* `mix`: a commodity with several producers whose shares (`set_power_mix!`) and supply price
+  (`set_power_price!`) can be targeted through the producers' `lama`.
+"""
+Base.@kwdef struct PowerLink
+    trade::Vector{String} = String[]
+    investment::Symbol = :none
+    invcomm::Vector{String} = ["c-cns", "c-eeq", "c-ome"]
+    coef::Vector{String} = String[]
+    mix::String = ""
+end
+
 struct Equation
     name::String
     expr::Any
@@ -21,6 +45,7 @@ mutable struct MModel
     mode::Symbol
     year::Int
     lastsol::Dict{VariableRef, Float64}     # levels of all variables at the last successful solve (or benchmark)
+    power::PowerLink                        # power-link options (src/powerlink.jl)
 end
 
 """
@@ -88,17 +113,19 @@ end
 # build
 
 """
-    build_model(C::Calib; mode = :mcp, closure = Closure()) -> MModel
+    build_model(C::Calib; mode = :mcp, closure = Closure(), power = PowerLink()) -> MModel
 
 Build the static model at the benchmark. `mode` is `:mcp` (PATH, complementarity pairs) or
-`:nlp` (Ipopt feasibility problem).
+`:nlp` (Ipopt feasibility problem). `power` adds the options that link the model to a power-system
+model (`PowerLink`, docs/power-link.md); the default adds none.
 """
-function build_model(C::Calib; mode::Symbol = :mcp, closure::Closure = Closure())
+function build_model(C::Calib; mode::Symbol = :mcp, closure::Closure = Closure(), power::PowerLink = PowerLink())
     m = Model()
     M = MModel(C, m, Dict{Symbol, Dict{Any, VariableRef}}(), Equation[], Dict{VariableRef, String}(), mode, C.year0,
-               Dict{VariableRef, Float64}())
+               Dict{VariableRef, Float64}(), power)
     add_variables!(M, closure)
     add_emission_variables!(M, closure)
+    add_power_variables!(M)
     for v in all_variables(m); M.lastsol[v] = start_value(v); end
     add_production!(M)
     add_supply!(M)
@@ -108,6 +135,7 @@ function build_model(C::Calib; mode::Symbol = :mcp, closure::Closure = Closure()
     add_factors!(M)
     add_macro!(M)
     add_emissions!(M)
+    add_power!(M)
     mode == :nlp && @objective(m, Min, 0)
     return M
 end

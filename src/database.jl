@@ -185,17 +185,21 @@ function database_population(dir::AbstractString, year::Integer)
 end
 
 """
-    load_database(dir; emissions = true) -> (b, C, dir)
+    load_database(dir; emissions = true, power_split = nothing) -> (b, C, dir)
 
 Read (`read_database`) and calibrate a country database, with the base-year population from
 `population.csv` and, when `emissions` is true and the files exist, the emission coefficients from
 `emissions.csv` scaled to `ghg_inventory.csv` (`calibrate_emissions!`, GTAP codes resolved without
-the GTAP 9 alias table).
+the GTAP 9 alias table). `power_split` (a technology table, DataFrame or CSV path, DATA.md §11)
+splits the electricity activity `a-ely` into technologies before calibration (`split_activity`).
 """
-function load_database(dir::AbstractString; emissions::Bool = true)
+function load_database(dir::AbstractString; emissions::Bool = true, power_split = nothing)
     b = read_database(dir)
     y0 = parse(Int, b.sets["baseyear"][1])
-    C = calibrate(b; pop = database_population(dir, y0))
+    sam = aggregate_sam(b)
+    power_split === nothing ||
+        (sam = split_activity(b, sam, power_split isa AbstractString ? read_power_split(power_split) : power_split))
+    C = calibrate(b; sam = sam, pop = database_population(dir, y0))
     ef = joinpath(dir, "emissions.csv"); inv = joinpath(dir, "ghg_inventory.csv")
     if emissions && isfile(ef)
         calibrate_emissions!(C, b; data = ef, inventory = isfile(inv) ? inv : nothing, alias = Dict{String, Vector{String}}())

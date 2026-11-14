@@ -59,9 +59,13 @@ function add_income!(M::MModel)
     ygov = V(M, :ygov); govbal = V(M, :govbal)
     eq!(M, "I_ygov", ygov - (tax_revenue(M) + inst_income(M, S.gov)), ygov)
     gspend = V(M, :yf, S.gov) + sum(V(M, :yf, g) for g in S.ginv if hasv(M, :yf, g); init = 0.0)
+    # PowerLink(investment): the government pays the share phipowg of the power investment
+    haspowerinv(M) && (gspend = gspend + V(M, :phipowg) * power_investment_value(M))
     eq!(M, "I_govbal", govbal - (ygov - tottr(M, S.gov) - gspend - V(M, :debtservice)), govbal)
     # savings = investment (eq. 88 with fundP = fundT - new debt, i.e. the deficit crowds out investment)
     sav = sum(V(M, :savh, h) for h in S.h) + sum(V(M, :saventr, e) for e in S.entr; init = 0.0) + govbal + er * V(M, :savf)
+    # the rest of the power investment is paid from the savings pool, beside private investment
+    haspowerinv(M) && (sav = sav - (1 - V(M, :phipowg)) * power_investment_value(M))
     eq!(M, "I_inv", V(M, :yf, S.inv) - sav, V(M, :xfd, S.inv))
     return M
 end

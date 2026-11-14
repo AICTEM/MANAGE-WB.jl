@@ -11,12 +11,14 @@ Input-augmenting productivity of node `n` in activity `a` (eq. 10, collapsed): `
 `chixFacFA("f-top", a)`, the shifter MANAGE-WB's own energy and power-mix closures drive). The
 top's productivity enters eqs. 1-2 once (`add_ces_tree!`'s `toplam`), so `lama = 1.05` lowers unit
 cost by 1/1.05 at given input prices. GAMS's `chixFacA`, which multiplies every nest of the
-activity and so compounds with the depth of the tree, has no counterpart.
+activity and so compounds with the depth of the tree, has no counterpart. With `PowerLink(coef)` a
+leaf of the activity is divided by its requirement index `coefa[n,a]` (GAMS `chixFacFA(n,a)`).
 """
 function lambda(M::MModel, n, a)
     ex = V(M, :lamf, n)
     n == M.C.ptree[a].top && (ex = ex * V(M, :lama, a))
     n in M.C.S.l && (ex = ex * (1 + V(M, :chil)))
+    hasv(M, :coefa, (n, a)) && (ex = ex / V(M, :coefa, (n, a)))
     return ex
 end
 
