@@ -14,8 +14,10 @@
 #                stock, financed from domestic private saving, foreign saving or the government
 #                budget (`phipowf`, `phipowg`).
 # 3. coef        input requirement indices `coefa[n,a]` on every input of an activity: the activity
-#                needs `coefa` times as much of input n for the same service (GAMS chixFacFA(n,a)
-#                with chixFacFA = 1/coefa).
+#                needs `coefa` times as much of input n for the same service, whose price is
+#                `P_n·coefa` (`add_ces_tree!`'s REQ). In Leontief and CES nests that is GAMS
+#                chixFacFA(n,a) = 1/coefa; in additive nests, where GAMS's productivity only moves
+#                shares, it is not.
 # 4. mix         shares of the producers of a commodity in its supply volume (`elecmix`, GAMS
 #                e_elecMix) targeted through the producers' productivity shifters `lama`, all but the
 #                largest; the supply price targeted through the largest producer's `lama` (GAMS
@@ -226,24 +228,27 @@ function set_input_coefs!(M::MModel, a, coefs::AbstractDict)
 end
 
 """
-    input_coefs(C, a, dcost; groups = POWER_INPUT_GROUPS, fallback = "other", kmin = 0.05) -> Dict
+    input_coefs(C, a, dcost; groups = POWER_INPUT_GROUPS, fallback = "other", kmin = 0.05, kmax = 2.0) -> Dict
 
 Input requirement indices of activity `a` (for `set_input_coefs!`) from changes in its unit cost
 by input group: `dcost[g]` is the change in the cost of group `g` per unit of output as a share of
-the activity's base-year unit cost (for electricity: ΔUSD/MWh of the group over the SAM's cost per
-MWh). Every input of group `g` gets `κ = 1 + dcost[g] · cost / V_g`, `V_g` the benchmark cost of
-the group, so the first-order unit-cost change is Σ_g dcost[g]. A group with no inputs in the
-activity passes its change to `fallback` (with a warning); an index below `kmin` is raised to
-`kmin` (with a warning). Groups are `groups`' keys and `"other"` (every input not in a group).
+the activity's unit cost (for electricity: ΔUSD/MWh of the group over the cost per MWh the bridge
+divides the cost index by). Every input of group `g` gets `κ = 1 + dcost[g] · cost / V_g`, `cost`
+and `V_g` the benchmark cost of the activity and of the group, so the first-order unit-cost change
+is Σ_g dcost[g]. An index is kept within [`kmin`, `kmax`]: what the bounded index does not carry,
+and the whole change of a group with no inputs in the activity, goes to `fallback` (with a
+warning), so the sum still holds unless the fallback group itself hits a bound. Groups are
+`groups`' keys and `"other"` (every input not in a group).
 """
 function input_coefs(C::Calib, a, dcost::AbstractDict; groups::AbstractDict = POWER_INPUT_GROUPS,
-                     fallback::AbstractString = "other", kmin::Real = 0.05)
+                     fallback::AbstractString = "other", kmin::Real = 0.05, kmax::Real = 2.0)
     t = C.ptree[a]
     cost = t.q[t.top] * t.p[t.top]
     val = Dict{String, Float64}()
     for n in t.leaves
         g = _group(n, groups); val[g] = get(val, g, 0.0) + t.q[n] * t.p[n]
     end
+    get(val, fallback, 0.0) > 0 || error("activity $a has no inputs in the fallback group $fallback")
     d = Dict{String, Float64}()
     for (g, x) in dcost
         (g == "other" || haskey(groups, g)) || error("unknown input group $g")
@@ -254,18 +259,23 @@ function input_coefs(C::Calib, a, dcost::AbstractDict; groups::AbstractDict = PO
         end
         d[g] = get(d, g, 0.0) + x
     end
-    out = Dict{String, Float64}()
-    for n in t.leaves
-        g = _group(n, groups)
+    κ = Dict{String, Float64}()
+    for g in vcat([g for g in keys(d) if g != fallback], [fallback])     # the fallback group last
         haskey(d, g) || continue
-        κ = 1 + d[g] * cost / val[g]
-        if κ < kmin
-            @warn "activity $a: requirement index of $g is $(round(κ, digits = 3)); raised to $kmin"
-            κ = Float64(kmin)
+        k = 1 + d[g] * cost / val[g]
+        kb = clamp(k, kmin, kmax)
+        if kb != k
+            rest = (k - kb) * val[g] / cost
+            if g == fallback
+                @warn "activity $a: requirement index of $g is $(round(k, digits = 3)); held at $kb, $(round(rest, sigdigits = 3)) of unit cost not passed"
+            else
+                @warn "activity $a: requirement index of $g is $(round(k, digits = 3)); held at $kb, the rest ($(round(rest, sigdigits = 3)) of unit cost) goes to $fallback"
+                d[fallback] = get(d, fallback, 0.0) + rest
+            end
         end
-        out[n] = κ
+        κ[g] = kb
     end
-    return out
+    return Dict(n => κ[_group(n, groups)] for n in t.leaves if haskey(κ, _group(n, groups)))
 end
 
 """

@@ -30,7 +30,14 @@ Example: `examples/07_power_link.jl` (Ghana 2023, all four options, a baseline a
   index (`phase-3-macro-link.md`, section 3). Ghana 2023: 3,523 million USD over 24 TWh, 147 USD/MWh.
 - **The reference pair.** Run MANAGE's reference with the same `PowerLink` as the scenario. With the
   trade option a reference built without it is not the same model (section 1), and the other
-  options must be at their reference values in the reference run.
+  options must be at their reference values in the reference run. The power model's reference was
+  planned on a demand from MANAGE, and MANAGE's reference with the options on has a different
+  demand: with trade fixed, Mozambique's smelter uses 14 % more electricity in 2030 and Zambia's
+  own use is 28 % lower. So the reference pair has to be iterated to a fixed point. The bridge
+  needs 4 passes (`gtap12_ely`) to 6 (`gtap12`) for changes below 1e-4.
+- **The base year of the power model.** `G0` (section 0) and the base-year net exports
+  `nx_ref[y0]` (section 1) come from a run of the power model for the base year: the plant in
+  service then, that year's hydrology, nothing built.
 - **Years.** Every option is a set of fixed variables. The bridge sets them in `shock!(M, y)`, which
   `run_dynamic!` calls after the between-year update and before the solve. A value stays until it
   is set again, so set every option every year. Years between the power model's years are
@@ -116,6 +123,14 @@ set_trade!(M, "c-ely"; xe, xm)
   `idx1 == "c-ely"`.
 - `nx_ref[y0]` is the power model's base-year net exports. If its first year is later, interpolate
   the change from zero in the base year.
+- `ely_volume` assumes that the SAM values generation, exports and imports at one unit value, as
+  the one-price closure does. The revalued databases (`*_gtap12_ely`) scale `a-ely`'s output and
+  the exports of `c-ely` but leave imports at their `gtap12` value. Under the closure an imported
+  model unit then stands for 2.5 (South Africa), 1.6 (Zambia) and 1.65 (Mozambique) times the MWh
+  of a unit made at home: South Africa's base-year imports are 16.3 TWh-equivalent against 6.6 on
+  `gtap12`. Passing changes only, as above, keeps the runs right beyond the base-year levels. The
+  repair is in the data pipeline (revalue imports too), or a separate unit value for imports in
+  `ely_volume`.
 
 ### What MANAGE returns
 
@@ -211,6 +226,9 @@ dusd = Dict(t => inv_scen[t, y] - inv_ref[t, y] for t in techs)          # USD
 set_power_investment!(M, power_investment(C, dusd, traded))              # traded: Dict(t => share)
 ```
 
+`investment.<tech>` of a model year is what enters service in it, built since the model year
+before. The bridge spreads it evenly over those years.
+
 `power_investment(C, usd, traded; equipment = ["c-eeq", "c-ome"], works = ["c-cns"])` puts the
 traded part, `Σ_t usd_t·traded_t`, on the equipment commodities. The rest goes to construction.
 Within each group, the split follows the commodities' benchmark investment purchases
@@ -246,14 +264,27 @@ Power capital joins the economy-wide stock, so there is no sector-specific capit
 
 ### Equations
 
-Fixed variables `coefa[n, a]`, one per leaf `n` (commodity or factor) of activity `a`'s production
-tree, 1 until set. They are the activity-specific node productivity of eq. 10, GAMS
-`chixFacFA(n, a) = 1/coefa`: `lambda(M, n, a)` is divided by `coefa[n, a]`. They enter the child
-demand and the price aggregator of the leaf's parent nest (`P_<a>_x[n]`, `P_<a>_p[parent]`). In a
-Leontief nest the input per unit of the nest is `α·coefa·X`. In a CES nest the effective price of
-the input is `P_n·coefa`. To first order the activity's unit cost moves by
-`Σ_n s_n (coefa_n − 1)`, with `s_n` the input's share in the activity's cost (Shephard). Emissions
-follow fuel use.
+Fixed variables `coefa[n, a]` (κ), one per leaf `n` (commodity or factor) of activity `a`'s
+production tree, 1 until set. A requirement index: the activity needs κ units of input `n` for one
+unit of the service the input gives. The service costs `P_n·κ`. `add_ces_tree!` applies it through
+its `REQ` argument in the child demand and the price aggregator of the leaf's parent nest
+(`P_<a>_x[n]`, `P_<a>_p[parent]`, `P_<a>_pind[parent]`):
+
+| Parent nest | Demand for the input | Price aggregator |
+|---|---|---|
+| Leontief (σ = 0) | `α·κ/λ·X` | `Σ α·P_c·κ_c/λ_c` |
+| CES | `α·λ^(σ−1)·κ^(1−σ)·(P/P_n)^σ·X` | `(Σ α·(P_c·κ_c/λ_c)^(1−σ))^(1/(1−σ))` |
+| additive CES | `α·λ^(−σ)·κ^(1−σ)·(PIND/P_n)^σ·X` | `PIND = (Σ α·λ_c^(−σ)·(P_c·κ_c)^(−σ))^(−1/σ)`, `P = Σ α·λ_c^(−σ)·(P_c·κ_c)^(1−σ)·PIND^σ` |
+
+In Leontief and CES nests κ is the same as an input productivity `1/κ` (GAMS `chixFacFA(n, a)`). In
+an additive nest it is not. There GAMS's productivity enters as `λ^(−σ)`, which only moves shares:
+the volumes add up whatever λ is, and the nest price does not move. A requirement index instead
+makes the input's services add up and raises the nest price. Fuels sit in additive nests:
+`ener`, `ener_fossil` and `ener_gasoil` hold coal, oil, oil products and own electricity directly.
+GAMS's own shifters (`lamf`, `chil`, `lama`) keep the GAMS form.
+
+To first order the activity's unit cost moves by `Σ_n s_n (κ_n − 1)`, with `s_n` the input's share
+in the activity's cost (Shephard). Emissions follow fuel use.
 
 ### What the power model supplies
 
@@ -262,9 +293,11 @@ By year, in the scenario and the reference: `cost.fuel.<fuel>`, `cost.variable_o
 
 ### How the bridge sets it
 
-The bridge passes the change in cost per MWh by input group, each over the SAM's cost of
-electricity per MWh, `u = C.px0["a-ely"] · C.xp0["a-ely"] / C.sam.scale / G0`. That is `v` net of
-production taxes; the two are equal where `tprd = 0`, as in Ghana, Zambia and Mozambique.
+The bridge passes the change in cost per MWh by input group, each divided by the same unit value it
+divides the cost index by: the reference run's value of electricity output in the year over the
+reference's generation. Then `Σ_g dcost[g]` is exactly the cost index it passes today.
+`u = C.px0["a-ely"] · C.xp0["a-ely"] / C.sam.scale / G0`, the base year's cost per MWh, is the
+static equivalent.
 
 | `power_to_cge` items | MANAGE group | Inputs of `a-ely` in the group (`POWER_INPUT_GROUPS`) |
 |---|---|---|
@@ -287,10 +320,16 @@ set_input_coefs!(M, "a-ely", input_coefs(C, "a-ely", dcost))
 the cost index. This option replaces `setfix!(M, :lama, "a-ely", 1/index)`; keep `lama` at 1. The
 reference run keeps the indices at 1.
 
-Limits. A group with no input in the SAM column passes its change to `other`, with a warning: in
-Zambia and South Africa `a-ely` buys no gas, so a new gas plant's fuel bill becomes other inputs.
-MANAGE cannot add an input that the SAM column lacks. An index below 0.05 is raised to 0.05, with
-a warning; a coal phase-out ends at 5 % of the base-year coal per unit.
+**Bounds.** An index stays within `kmin = 0.05` and `kmax = 2` (keywords of `input_coefs`). What a
+bounded index does not carry goes to the `other` group, with a warning, so `Σ_g dcost[g]` still
+holds. A group whose SAM share is tiny would otherwise get an absurd index: in the revalued South
+African data (`zaf_2023_gtap12_ely`), +1 % of unit cost through gas would need κ = 257 (gas is
+0.004 % of the cost). Beyond a doubling, the SAM column says nothing credible about composition,
+and substitution in the nest would pass less than the cost. The same applies to a group with no
+input in the column (all of its change goes to `other`): in Zambia and South Africa `a-ely` buys
+almost no gas, so a new gas plant's fuel bill becomes mostly other inputs. MANAGE cannot add an
+input that the SAM column lacks. A coal phase-out stops at 5 % of the base-year coal per unit, and
+the rest of the saving goes to the other inputs.
 
 ### What MANAGE returns
 
@@ -300,12 +339,30 @@ volumes); `ps`; emissions `emicomm` (`idx1` = gas, `idx2` = fuel, `idx3 = "a-ely
 ### Checked
 
 Tests "power link 3" on Ghana 2023: the benchmark replicates; `Σ s(κ − 1)` equals the requested
-change exactly.
+change exactly, after the bounds too.
 
-- **Gas at +5 % of unit cost:** the electricity price rises 5.04 %, against 5.02 % for
-  `lama = 1/1.05`. Gas per unit of output rises 16 %, against 5 % with `lama`.
+- **Gas at +5 % of unit cost** (gas in the Leontief nest `gas_gdt`): the electricity price rises
+  5.04 %, against 5.02 % for `lama = 1/1.05`. Gas per unit of output rises 16 %, against 5 % with
+  `lama`.
 - **Gas −5 %, capital +5 %:** the price moves less than 1 %, gas per unit falls 18 % and capital
   per unit rises 25 %.
+- **Oil at +2 %** (oil products directly in the additive nest `ener`): the price rises by 0.75 to
+  1.1 times what `lama = 1/1.02` gives. Before the fix of the additive form, it rose 0.05 %.
+- **Coal at +1 %** (coal is 0.002 % of Ghana's cost): coal's index stops at 2 and the rest goes to
+  other inputs; the price rises 1.0 %.
+
+Each group at +1 % of unit cost, static, base year (the bridge session's check; the 2023 data are
+not in the suite):
+
+| Database | `lama = 1/1.01` | Coal | Oil | Gas | Capital | Other |
+|---|---|---|---|---|---|---|
+| `zaf_2023_gtap12_ely` | +1.07 % | +1.21 % | +0.93 % | +1.03 % (κ held at 2) | +0.97 % | +1.03 % |
+| `zaf_2023_gtap12` | +0.96 % | +1.11 % | +0.81 % | +0.96 % (held) | +0.91 % | +0.96 % |
+| `zmb_2023_gtap12_ely` | +0.93 % | +0.96 % | +0.85 % (held) | +0.92 % (held) | +0.93 % | +0.92 % |
+| Ghana (test data) | +1.01 % | +1.00 % (held) | +0.89 % | +1.03 % | +0.99 % | +1.00 % |
+
+The differences from `lama` are general equilibrium: coal's own price rises with the extra coal
+demand, and oil is substituted within the nest.
 
 ## 4. The technology mix: `fixPowerMix` (`mix = "c-ely"`, `split_activity`, `power_mix`)
 
@@ -487,7 +544,10 @@ technologies' own use of electricity appears under `a-<tech>`. The bridge should
 - **Foreign liabilities.** Foreign-financed investment creates none; there is no sector-specific
   power capital (section 2).
 - **Missing inputs.** Inputs absent from the SAM column cannot be introduced (section 3), and the
-  split cannot create them.
+  split cannot create them. Inputs with a tiny SAM share take at most a doubled index; the rest of
+  their cost change goes to other inputs.
+- **Import unit value.** The revalued databases value electricity imports at the old unit value
+  (section 1).
 - **Costs by technology.** `power_to_cge` carries no costs by technology, so option 3 cannot be
   applied per technology after a split.
 - **Contract prices.** Trade is valued at the domestic price (section 1).

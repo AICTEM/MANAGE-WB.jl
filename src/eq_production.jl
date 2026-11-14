@@ -11,19 +11,18 @@ Input-augmenting productivity of node `n` in activity `a` (eq. 10, collapsed): `
 `chixFacFA("f-top", a)`, the shifter MANAGE-WB's own energy and power-mix closures drive). The
 top's productivity enters eqs. 1-2 once (`add_ces_tree!`'s `toplam`), so `lama = 1.05` lowers unit
 cost by 1/1.05 at given input prices. GAMS's `chixFacA`, which multiplies every nest of the
-activity and so compounds with the depth of the tree, has no counterpart. With `PowerLink(coef)` a
-leaf of the activity is divided by its requirement index `coefa[n,a]` (GAMS `chixFacFA(n,a)`).
+activity and so compounds with the depth of the tree, has no counterpart. The requirement indices
+of `PowerLink(coef)` are not productivity in this sense; `add_ces_tree!` applies them (`REQ`).
 """
 function lambda(M::MModel, n, a)
     ex = V(M, :lamf, n)
     n == M.C.ptree[a].top && (ex = ex * V(M, :lama, a))
     n in M.C.S.l && (ex = ex * (1 + V(M, :chil)))
-    hasv(M, :coefa, (n, a)) && (ex = ex / V(M, :coefa, (n, a)))
     return ex
 end
 
 """
-    add_ces_tree!(M, t, X, P, PIND, LAM, prefix; skip_x, skip_p, toplam = false)
+    add_ces_tree!(M, t, X, P, PIND, LAM, prefix; skip_x, skip_p, toplam = false, REQ = n -> nothing)
 
 Generic nested CES demand system for tree `t` with accessor functions for the quantity `X(n)`,
 price `P(n)`, additive price index `PIND(n)` and productivity `LAM(n)` of each node.
@@ -32,21 +31,29 @@ price aggregator for every parent not in `skip_p` (paired with P(n) / PIND(n)).
 With `toplam` the top node's own productivity `LAM(top)` is Hicks-neutral, as in GAMS `e_xfac` /
 `e_pxfac` (the `fpTop` terms): it multiplies the productivity of the top's children in their demand
 from the top and divides the top's price (`pxfac·λ = CES`, `pxfacInd·λ` for an additive top).
+`REQ(n)` is a requirement index κ (`PowerLink(coef)`; `nothing` for none): the node's service costs
+`P(n)·κ` and needs κ units of the node per unit of service, in every kind of nest. In a normal or
+Leontief nest that is the same as productivity 1/κ; in an additive nest, where GAMS's λ^(−σ) only
+moves shares (volumes add up whatever λ), it is not: there the service volumes add up.
 """
 function add_ces_tree!(M::MModel, t::Tree, X, P, PIND, LAM, prefix::AbstractString;
-                       skip_x = Set{String}(), skip_p = Set{String}(), toplam = false)
+                       skip_x = Set{String}(), skip_p = Set{String}(), toplam = false, REQ = n -> nothing)
+    Pe(c) = (κ = REQ(c); κ === nothing ? P(c) : P(c) * κ)          # price of the node's service
     for n in t.nodes
         (n == t.top || n in skip_x) && continue
         terms = Any[]
+        κ = REQ(n)
         for pn in t.parentsof[n]
             σ = t.sigma[pn]; α = t.alpha[(n, pn)]
             λ = toplam && pn == t.top ? LAM(n) * LAM(pn) : LAM(n)
             if σ == 0
-                push!(terms, α / λ * X(pn))
+                push!(terms, κ === nothing ? α / λ * X(pn) : α * κ / λ * X(pn))
             elseif t.additive[pn]
-                push!(terms, α * λ^(-σ) * (PIND(pn) / P(n))^σ * X(pn))
+                term = α * λ^(-σ) * (PIND(pn) / P(n))^σ * X(pn)
+                push!(terms, κ === nothing ? term : term * κ^(1 - σ))
             else
-                push!(terms, α * λ^(σ - 1) * (P(pn) / P(n))^σ * X(pn))
+                term = α * λ^(σ - 1) * (P(pn) / P(n))^σ * X(pn)
+                push!(terms, κ === nothing ? term : term * κ^(1 - σ))
             end
         end
         eq!(M, "$(prefix)_x[$n]", X(n) - sum(terms), X(n))
@@ -56,13 +63,13 @@ function add_ces_tree!(M::MModel, t::Tree, X, P, PIND, LAM, prefix::AbstractStri
         σ = t.sigma[pn]; kids = t.children[pn]
         Pλ = toplam && pn == t.top ? P(pn) * LAM(pn) : P(pn)
         if σ == 0
-            eq!(M, "$(prefix)_p[$pn]", Pλ - sum(t.alpha[(c, pn)] * P(c) / LAM(c) for c in kids), P(pn))
+            eq!(M, "$(prefix)_p[$pn]", Pλ - sum(t.alpha[(c, pn)] * Pe(c) / LAM(c) for c in kids), P(pn))
         elseif t.additive[pn]
             PINDλ = toplam && pn == t.top ? PIND(pn) * LAM(pn) : PIND(pn)
-            eq!(M, "$(prefix)_pind[$pn]", PINDλ - sum(t.alpha[(c, pn)] * LAM(c)^(-σ) * P(c)^(-σ) for c in kids)^(-1 / σ), PIND(pn))
-            eq!(M, "$(prefix)_p[$pn]", P(pn) - sum(t.alpha[(c, pn)] * LAM(c)^(-σ) * P(c)^(1 - σ) for c in kids) * PIND(pn)^σ, P(pn))
+            eq!(M, "$(prefix)_pind[$pn]", PINDλ - sum(t.alpha[(c, pn)] * LAM(c)^(-σ) * Pe(c)^(-σ) for c in kids)^(-1 / σ), PIND(pn))
+            eq!(M, "$(prefix)_p[$pn]", P(pn) - sum(t.alpha[(c, pn)] * LAM(c)^(-σ) * Pe(c)^(1 - σ) for c in kids) * PIND(pn)^σ, P(pn))
         else
-            eq!(M, "$(prefix)_p[$pn]", P(pn) - sum(t.alpha[(c, pn)] * (P(c) / LAM(c))^(1 - σ) for c in kids)^(1 / (1 - σ)), P(pn))
+            eq!(M, "$(prefix)_p[$pn]", P(pn) - sum(t.alpha[(c, pn)] * (Pe(c) / LAM(c))^(1 - σ) for c in kids)^(1 / (1 - σ)), P(pn))
         end
     end
     return M
@@ -74,7 +81,8 @@ function add_production!(M::MModel)
         t = C.ptree[a]
         X(n) = V(M, :xfac, (n, a)); P(n) = V(M, :pxfac, (n, a)); PIND(n) = V(M, :pxfacind, (n, a))
         LAM(n) = lambda(M, n, a)
-        add_ces_tree!(M, t, X, P, PIND, LAM, "P_$a"; toplam = true)
+        REQ(n) = hasv(M, :coefa, (n, a)) ? V(M, :coefa, (n, a)) : nothing      # PowerLink(coef)
+        add_ces_tree!(M, t, X, P, PIND, LAM, "P_$a"; toplam = true, REQ)
         # leaf prices: commodities (eq. 7) and factors (eq. 191)
         for n in t.leaves
             if haskey(C.xa0, (n, a))

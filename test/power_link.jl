@@ -138,6 +138,22 @@ end
     set_input_coefs!(M, a, input_coefs(Cp, a, Dict("gas" => -0.05, "capital" => 0.05))); @test solve!(M) in SOLVED
     @test abs(level(M, :ps, "c-ely") - 1) < 0.01 && gas(M) < 0.9
     @test level(M, :xfac, ("f-capital", a)) / level(M, :xfac, ("f-top", a)) > 1.1 * Cp.xfac0[("f-capital", a)] / t.q[t.top]
+    # oil products sit directly under the additive energy nest `ener`, where GAMS's productivity only
+    # moves shares; a requirement index must still raise the cost (it moved the price 0.05 % per 2 %
+    # passed before the fix): +2 % of unit cost through oil moves the price by most of 2 %
+    @test t.additive[only(t.parentsof["c-p_c"])]
+    M = build_model(Cp; power = PowerLink(coef = [a]))
+    set_input_coefs!(M, a, input_coefs(Cp, a, Dict("oil" => 0.02))); @test solve!(M) in SOLVED
+    Ml = build_model(Cp); setfix!(Ml, :lama, a, 1 / 1.02); @test solve!(Ml) in SOLVED
+    @test 0.75 < (level(M, :ps, "c-ely") - 1) / (level(Ml, :ps, "c-ely") - 1) < 1.1
+    # coal is 0.002 % of the cost: +1 % through coal would need κ ≈ 250; the index stops at 2 and the
+    # rest goes to the other inputs, so the first-order sum still holds and the price still moves
+    k = input_coefs(Cp, a, Dict("coal" => 0.01))
+    @test k["c-coa"] == 2.0 && all(κ > 1 for (n, κ) in k)
+    @test isapprox(sum(t.q[n] * t.p[n] * (κ - 1) for (n, κ) in k) / cost, 0.01; rtol = 1e-12)
+    M = build_model(Cp; power = PowerLink(coef = [a]))
+    set_input_coefs!(M, a, k); @test solve!(M) in SOLVED
+    @test 0.8 < (level(M, :ps, "c-ely") - 1) / 0.01 < 1.2 && abs(level(M, :walras)) < 1e-6
 end
 
 @testset "power link 4: technology mix (fixPowerMix)" begin

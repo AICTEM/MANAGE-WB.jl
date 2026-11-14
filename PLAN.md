@@ -219,9 +219,12 @@ when `build_model(C; power = PowerLink(...))` asks for it (the default adds no v
    machinery) in the Armington demand, nominal and real GDP and the capital stock. It is financed
    from domestic saving (`I_inv`), foreign saving (`M_savf`, share `phipowf`) or the government
    (`I_govbal`, share `phipowg`).
-3. `coef`: input requirement indices `coefa[n,a]` on every leaf of an activity, the activity-specific
-   node productivity of eq. 10 (GAMS `chixFacFA(n,a) = 1/coefa`); `input_coefs` turns changes in cost
-   by input group (coal, gas, oil, capital, other) into them.
+3. `coef`: input requirement indices `coefa[n,a]` on every leaf of an activity: the input's service
+   costs `P_n·coefa` (`add_ces_tree!`'s `REQ`). In Leontief and CES nests that is the activity-specific
+   node productivity of eq. 10 (GAMS `chixFacFA(n,a) = 1/coefa`). In additive nests it is not,
+   because GAMS's `λ^(−σ)` there only moves shares; the fuels sit in such nests. `input_coefs`
+   turns changes in cost by input group (coal, gas, oil, capital, other) into indices, kept
+   within [0.05, 2], with the rest going to other inputs.
 4. `mix`: `elecmix[a] = x[a,i]/Σx` (GAMS `e_elecMix`), targeted through `lama[a]` for all producers but
    the largest, and the supply price `ps` through the largest producer's `lama` (GAMS
    `fixPowerMix.inc` with `fixElecPrice`). `split_activity` splits the single `a-ely` of the 2023
@@ -386,8 +389,12 @@ savings negative for DZA); `debt` account: `g→debt` new borrowing, `debt→g` 
   Armington curve (Ghana: imports ×17 cut the import price to 0.36). Fixed contract prices were not
   built: they need someone to take the gap. Power investment adds to the one capital stock in full,
   and foreign financing creates no future liability. Under the default fiscal closure, government
-  financing has the same real effects as financing from saving. Input coefficients act as χFA
-  on leaves; inputs absent from the SAM column cannot be introduced. The technology split uses
+  financing has the same real effects as financing from saving. Input coefficients act as
+  requirement indices on leaves, not as χFA: in the additive energy nests χFA only reallocates
+  shares, so fuel cost changes did not reach the price (found by the end-to-end run, 2026-11-13:
+  +1 % of unit cost through coal moved South Africa's price 0.000 %). Inputs absent from the SAM
+  column cannot be introduced, and an index is bounded at 2 because a tiny SAM share would need an
+  absurd one (gas κ = 257 in `zaf_2023_gtap12_ely`). The technology split uses
   GTAP-Power labels so that the template's rows apply; the elasticity between technologies is the
   template's `sigmas0 = 5` for `c-ely`. Mozambique's electricity price hardly moves under any of
   this: its aluminium smelter buys 59 % of the electricity, with electricity at 90 % of its cost
