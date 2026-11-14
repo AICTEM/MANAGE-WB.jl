@@ -402,7 +402,9 @@ climate-change damages and IEC damages;
 fiscal-responsibility rule (221-223); alternative foreign-savings closures (195-200); air pollution;
 sensitivity (LHS) and stochastic (Monte Carlo) drivers; SAM estimation (`SAMest.gms`); the GUI;
 CCDR shock templates (power-mix targeting is ported, §3.11); energy-efficiency projections; for the
-2023 databases, a GTAP-Power split of electricity in the pipeline itself (Ember shares are there;
-`split_activity` splits at load time from a power model's technology table instead). The 133-sector EMERGING
+2023 databases, a GTAP-Power split of electricity in the pipeline itself. Decided against for now
+(2026-11-13): the databases keep the single `a-ely`, and `split_activity` splits it at load time from
+the power model's technology table; countries not linked to the power model would get an
+Ember-based default table in the same format, with no change to the database SAMs. The 133-sector EMERGING
 family (`hybrid133`) was decided against (2026-10-06): it would need template rows for the
 EMERGING sectors.
