@@ -473,8 +473,9 @@ With the split (section 4), build with `mix = "c-ely"` and call `set_power_mix!`
 solar), 2024 to 2030, with illustrative numbers. In the dry years 2026 and 2027, hydro's share
 falls from 37 % to 26 % and net exports fall by 1 TWh. Over 2025 to 2030 a foreign-financed solar
 programme adds USD 200 million a year. Against the reference, the electricity price rises 8.7 %
-in 2026, supply falls 4.7 %, real GDP falls 0.35 % and emissions rise 3.5 %. From 2028 the extra
-solar capacity lowers the price by 0.7 to 1.0 %.
+in 2026, supply falls 6.7 % (1 TWh of it replaced by imports), real GDP falls 0.27 % and emissions
+rise 3.0 %. From 2028 the extra solar capacity lowers the price by 0.7 to 1.1 %, and real GDP is
+0.24 to 0.36 % above the reference.
 
 **What the demand bridge reads back** (`cge_to_power`) is unchanged: electricity use by user is
 `xfac` (`idx1 = "c-ely"`, `idx2` = activity) and `xa` (`idx2` = household). After a split the
