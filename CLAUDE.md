@@ -19,6 +19,7 @@ julia --project=. examples/01_calibrate.jl            # benchmark checks
 julia --project=. examples/02_static.jl               # replication + tariff shock
 julia --project=. examples/03_baseline_dynamic.jl     # baseline + scenario 2018-2030, writes results/
 julia --project=. examples/06_carbon_tax.jl           # emissions, carbon tax, ceiling, dynamic tax path (~2 min)
+julia --project=. examples/07_power_link.jl           # power-link options on Ghana 2023: split, baseline, dry spell (~30 s)
 ```
 
 Examples activate the project themselves. `results/` and `tools/bin/` are git-ignored.
@@ -57,6 +58,13 @@ Pipeline: `read_bridge` → `aggregate_sam`/`model_sets` → `calibrate` (return
   ALMOST_LOCALLY_SOLVED — the last from Ipopt only) and records each year's status in `summary.status`.
 - Homogeneity: doubling `er` doubles nominal variables only if the nominal debt flows (`debtpay`,
   `debtservice`) are doubled too, as in the GAMS `numtest.inc`.
+- Power link (`src/powerlink.jl`, `docs/power-link.md`): `build_model(C; power = PowerLink(trade,
+  investment, coef, mix))` adds options for a power-system model; the default `PowerLink()` adds no
+  variable or equation, and every hook in the equation files is guarded (`hasv`, `haspowerinv`), so
+  the model without options is master's (test "power link off = master" against
+  `test/data/master_reference.csv`, written by `test/master_reference.jl` on master's code). Trade
+  fixing makes the commodity homogeneous (border prices = domestic price); the mix and price targets
+  free `lama` of the producers by fix/unfix (MCP only); `split_activity` splits `a-ely` at load time.
 - The SAM helper names are `pay(s, rows, col)` (column pays rows) and `recv(s, row, cols)` (row
   receives from columns); rows receive, columns pay.
 - An activity that uses a factor not listed in `fmNest` is attached to that factor's root nest

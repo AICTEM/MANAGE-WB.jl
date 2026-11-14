@@ -18,6 +18,10 @@ accounts for the bridge datasets and GTAP 12 / GTAP 11.1 for the 2023 databases,
 CAIT inventory, EDGAR where CAIT lacks the country) and a carbon tax or emission ceiling are available as an
 add-on (`calibrate_emissions!`, `examples/06_carbon_tax.jl`).
 
+Options for linking the model to a power-system model (contracted electricity trade, power
+investment, input coefficients by year, the technology mix of MANAGE-WB's `fixPowerMix`) are off by
+default and described in [docs/power-link.md](docs/power-link.md).
+
 See [PLAN.md](PLAN.md) for scope, equations, design decisions and the list of features that are
 deliberately left out (vintages, endogenous technical change, land-use change, MACC, damages, margins, ...).
 
@@ -28,6 +32,7 @@ julia --project=. -e 'using Pkg; Pkg.instantiate()'
 julia --project=. examples/02_static.jl            # benchmark replication + tariff shock (seconds)
 julia --project=. examples/03_baseline_dynamic.jl  # baseline 2018-2030 + scenario (~1 min)
 julia --project=. examples/06_carbon_tax.jl        # emissions, carbon tax, emission ceiling, dynamic tax path (~2 min)
+julia --project=. examples/07_power_link.jl        # options for linking to a power-system model (~30 s)
 julia --project=. test/runtests.jl
 ```
 

@@ -23,7 +23,8 @@ variable each equation is paired with (the variable that is dropped from the sys
 | 19 | `e_xp` | `S_xp[a]` | `xfac[f-top,a]` | zero-profit closes activity output |
 | 20 | `e_p` | `S_p[a,i]` | `p[a,i]` | CES over producers or homogeneous |
 | 21 | `e_xs` | `S_xs[i]` | `xs[i]` | |
-| 22-25 | additive supply CES, `e_elecMix` | — | | |
+| 22-25 | additive supply CES | — | | |
+| — | `e_elecMix` | `L_mix[a]` | `elecmix[a]` | only with `PowerLink(mix)`; see the power-link section |
 | 191 | `e_pxfac_preTax` | `P_pxfac_pretax[fp,a]` | `pxfac[fp,a]` | `pxfac = pxfacpre (1+tfac)` + factor-linked emission taxes |
 
 ## Income (`src/eq_income.jl`)
@@ -136,3 +137,18 @@ Mt CO2e, so `p_emiConv` is 1 and `emighg` is the plain sum over gases.
 | 241 | `e_emiInt` | — | | reporting |
 | ceiling | `emiGHG.fx`, `tEmiD0` free (`GHGMitigation.inc`) | `E_ghgceiling`: `(ghgtarget − emighg) / ghg0` | `temid0` | active under `Closure(ghg_ceiling = true)` / `set_ghg_ceiling!`, `ghgtarget` fixed. Default `ceiling_mode = :cap`: `temid0 ≥ 0`, so the pair is `ghgtarget − emighg ≥ 0 ⟂ temid0 ≥ 0` (permit supply − demand ⟂ permit price): the tax is 0 while the cap is slack and emissions never exceed it; a price floor is the bound itself (`floor`). `:equality` drops the bound: emissions = `ghgtarget` with a free tax, the GAMS `emiGHG.fx`, negative when other shocks over-deliver. MCP only |
 | 242-247 | air pollution, MACC | — | | |
+
+## Power link (`src/powerlink.jl`, `docs/power-link.md`)
+
+Only in a model built with `PowerLink(...)` asking for the option; the hooks in the other files
+are guarded, so the default model has none of this.
+
+| Option | GAMS | Julia | Paired with | Notes |
+|---|---|---|---|---|
+| `trade` | eqs. 150-151 at zero elasticity | `L_xe[i]`: `xe − xetrade`, `L_xm[i]`: `xm − xmtrade` | `pwerow[i]`, `pwmrow[i]` | contracted volumes; the world prices become endogenous |
+| `trade` | infinite Armington / CET elasticities | `T_xdd[i]`: `xd − (xat − xm)`, `T_xm[i]`: `er·pwm − pd`, `T_pa[i]`: `pa·xat − (pd·xd + pma·xm)`; CET at its law-of-one-price branch | `xd`, `xm`, `pa` | the commodity is homogeneous; border prices = domestic price before trade taxes |
+| `investment` | — (`ginv` is the GAMS public investment account) | `xapow[i]` in `T_xat[i]`; `Vpow` in `M_gdpmp`, `Rpow` in `M_rgdpmp`, `phipowg·Vpow` in `I_govbal`, `(1 − phipowg)·Vpow` in `I_inv`, `phipowf·Vpow` in `M_savf`; `Rpow` in `update_period!` | (fixed `xapow`, `phipowg`, `phipowf`) | financing `:savings`, `:foreign`, `:government` |
+| `coef` | `chixFacFA(n,a)` (eq. 10) on leaves | `lambda(M,n,a) / coefa[n,a]` in `P_<a>_x[n]`, `P_<a>_p[parent]` | (fixed `coefa`) | input requirement index |
+| `mix` | `e_elecMix` | `L_mix[a]`: `elecmix[a]·Σx − x[a,i]` | `elecmix[a]` | share in supply volume |
+| `mix` | `fixPowerMix.inc`: `elecMix.fx`, `chixFacFA("f-top",a)` free | `L_mixtarget[a]`: `elecmix[a] − mixtarget[a]` | `lama[a]` (all producers but the largest) | active while `lama[a]` is free (`set_power_mix!`) |
+| `mix` | `fixElecPrice`: `ps.fx`, largest's `chixFacFA` free | `L_pstarget[i]`: `ps − pstarget` | `lama[largest]` | active while that `lama` is free (`set_power_price!`) |

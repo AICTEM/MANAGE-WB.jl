@@ -56,7 +56,8 @@ Labels are lower-cased (`canon`, `:17-20`); `eps` reads as 0 and `inf` as `Inf` 
 | `GDPComposition` | baseline growth, row (`bas`, `gdp`), a column per year | no (2 %) |
 | `mapcGTAP`, `mapaGTAP`, `mapaagr` | GTAP code → proto account (emissions); activity aggregates | for emissions |
 
-Every other sheet (Energy, PowerMix, MACC, Labor0, …) is loaded and ignored. Population comes
+Every other sheet (Energy, MACC, Labor0, …) is loaded and ignored, except `PowerMix`, which
+`power_mix(b)` reads for the power-mix targets (§11.2). Population comes
 from a table `cohort, year, pop_thousands` (`data/DZA/unpop_DZA.csv`): total persons go to
 `calibrate(b; pop)`, the table to `drivers_from_bridge`, which takes growth from
 `GDPComposition` or 2 % (`dynamics.jl:26-42`; `examples/05_ghana.jl` substitutes the MFMod CSV).
@@ -461,3 +462,58 @@ the base year (`:130`).
    `template`, `baseyear`, `inscale`, `capoutrate0`, `depr0` and the four debt entries (§5);
    the other files are optional and fall back as in §2. `test/data/gha_2023_gtap12/` is a
    complete example, identical to the production export but for `summary.json`'s `built`.
+
+## 11. Power-link inputs
+
+What the power-link options (`PowerLink`, `docs/power-link.md`) read beyond the database. The
+yearly paths (trade volumes, investment, cost changes, generation) are passed as arguments, not
+read from files; `docs/power-link.md` gives their items, units and conversions.
+
+### 11.1 The technology table (`power_split.csv`)
+
+Read by `read_power_split(path)` and used by `split_activity(b, sam, tab)` or
+`load_database(dir; power_split = path)`. It splits the electricity activity `a-ely` of a
+database into technologies at load time. One row per technology:
+
+| column | type | meaning |
+|---|---|---|
+| `tech` | string | technology label; the activity becomes `a-<tech>`. Use GTAP-Power labels (`coalbl gasbl oilbl nuclearbl hydrobl windbl solarp otherbl gasp hydrop oilp`): the template has their `fmNest`, `actPar` and `mapaGTAP` rows. Any other label copies `a-ely`'s rows |
+| `output_share` | number ≥ 0 | share of the technology in the value of base-year electricity output (`a-ely`'s make row); normalised to sum to 1, with a warning if it does not |
+| `coal`, `gas`, `oil`, `capital`, `other` | number ≥ 0, optional | shares of the technology's own cost by input group, each row summing to 1; a missing column is zero |
+
+The groups are the inputs of `a-ely`'s SAM column (`POWER_INPUT_GROUPS`, `src/powerlink.jl`):
+
+| group | inputs |
+|---|---|
+| `coal` | `c-coa` |
+| `gas` | `c-gas`, `c-gdt` |
+| `oil` | `c-oil`, `c-p_c` |
+| `capital` | `f-capital` |
+| `other` | every other commodity and factor in the column (labour, materials, services, own electricity) |
+
+**What the split does.** Each input row of the column (each factor with its factor-use tax) is
+divided among the technologies by RAS: rows sum to the SAM column, and columns to each
+technology's output net of production tax. The seed is `output_share × group cost share × the
+input's share of its group`. A group present in the SAM column but in no technology is split by
+output share, with a warning. Production-tax rows follow the output shares. The SAM stays
+balanced, and every row of the technologies' columns adds up to `a-ely`'s. GDP, the benchmark
+emissions and every other account are unchanged.
+
+**Requirements.**
+
+- Every technology with output needs at least one input group that the SAM column has.
+- `a-ely`'s column may hold only commodity, factor and tax rows.
+- No account `a-<tech>` may exist already.
+
+`test/data/power_split_gha.csv` is an illustrative table for Ghana: gas 60 %, hydro 37 %,
+solar 3 %, with round cost shares. It does not come from a power model or from GTAP.
+
+### 11.2 The `PowerMix` sheet of a bridge file
+
+GAMS `powerMix(scen, aElec | "elecPrice", t)`: rows (scenario, model activity or `elecPrice`), a
+column per year (`Layout`: `powerMix!A1`, rdim 2, cdim 1). `power_mix(b; scen = "bas")` returns
+`(shares = Dict(year => Dict(activity => share)), price = Dict(year => index))`. Shares are of the
+supply volume of the electricity commodity (GAMS `elecMix`), and the price index is relative to
+the base year. Algeria's sheet holds the benchmark shares of its four technologies (`a-gasbl`
+0.694, `a-gasp` 0.274, `a-oilp` 0.030, `a-solarp` 0.003) and a price index of 1 for every year from
+2017 to 2100.

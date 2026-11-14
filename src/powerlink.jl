@@ -81,7 +81,7 @@ function add_power_variables!(M::MModel)
     return M
 end
 
-"Value of the power investment demand at current purchaser prices (zero terms when the option is off)."
+"Value of the power investment demand at current purchaser prices (option `investment`)."
 power_investment_value(M::MModel) =
     sum((1 + V(M, :tpaf, i)) * V(M, :pa, i) * V(M, :xapow, i) for i in M.power.invcomm)
 
@@ -430,8 +430,8 @@ function split_activity(b::Bridge, sam::SAM, tab::DataFrame; activity::AbstractS
         X[k, j] = sh[j] * c * gross[k] / gval[rg[k]]
     end
     unseeded = [k for k in eachindex(rows) if gross[k] > 0 && sum(X[k, :]) == 0]
-    sum(gross[unseeded]; init = 0.0) > 1e-6 * T && @warn "no technology has cost in the input groups $(join(unique(rg[unseeded]), ", ")) of $a; " *
-                               "those inputs are split by output share"
+    sum(gross[unseeded]; init = 0.0) > 1e-6 * T &&
+        @warn "no technology has cost in the input groups $(join(unique(rg[unseeded]), ", ")) of $a; those inputs are split by output share"
     for k in eachindex(rows)
         gross[k] > 0 && sum(X[k, :]) == 0 && (X[k, :] .= sh)
     end
@@ -464,10 +464,6 @@ function split_activity(b::Bridge, sam::SAM, tab::DataFrame; activity::AbstractS
         for c in 1:n                                           # make row and anything else the activity receives
             c == ka && continue
             Mn[kt, idx[labs[c]]] = sh[j] * sam.M[ka, c]
-        end
-        for r in 1:n                                           # what others pay the activity
-            r == ka && continue
-            Mn[idx[labs[r]], kt] = 0.0
         end
         for (k, r) in enumerate(rows)
             if haskey(ftax, r)                                 # factor and its tax in their benchmark proportion

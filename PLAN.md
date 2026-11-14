@@ -207,6 +207,27 @@ income tax as `t-dirtax`, capital income split with enterprises (more than half 
 depreciation), institutional savings as residuals, then the two gtapSamV6.gms saving corrections.
 Small economies get a finer `inscale` so that model GDP is at least about 10.
 
+### 3.11 Power link (added after the essential model)
+
+`src/powerlink.jl`, `docs/power-link.md`. Four options for a power-system model, each built only
+when `build_model(C; power = PowerLink(...))` asks for it (the default adds no variable or equation):
+1. `trade`: contracted export and import volumes of a homogeneous commodity, `xe − xetrade ⟂ pwerow`,
+   `xm − xmtrade ⟂ pwmrow` (eqs. 150-151 at zero elasticity). For that commodity the CET takes its
+   law-of-one-price branch and the Armington is replaced by volume adding-up (`xat = xd + xm`,
+   `er·pwm = pd`, `pa·xat = pd·xd + pma·xm`), so the border prices equal the domestic price.
+2. `investment`: an exogenous investment demand `xapow[i]` (construction, electrical equipment,
+   machinery) in the Armington demand, nominal and real GDP and the capital stock. It is financed
+   from domestic saving (`I_inv`), foreign saving (`M_savf`, share `phipowf`) or the government
+   (`I_govbal`, share `phipowg`).
+3. `coef`: input requirement indices `coefa[n,a]` on every leaf of an activity, the activity-specific
+   node productivity of eq. 10 (GAMS `chixFacFA(n,a) = 1/coefa`); `input_coefs` turns changes in cost
+   by input group (coal, gas, oil, capital, other) into them.
+4. `mix`: `elecmix[a] = x[a,i]/Σx` (GAMS `e_elecMix`), targeted through `lama[a]` for all producers but
+   the largest, and the supply price `ps` through the largest producer's `lama` (GAMS
+   `fixPowerMix.inc` with `fixElecPrice`). `split_activity` splits the single `a-ely` of the 2023
+   databases into technologies at load time from a technology table (DATA.md §11; RAS on the SAM
+   column). `power_mix` reads a bridge file's `PowerMix` sheet.
+
 ## 4. Julia architecture
 
 ```
@@ -220,6 +241,7 @@ MANAGE-WB.jl/
 │   ├── cde.jl              CDE demand system: elasticities, calibration of b/e from targets
 │   ├── database.jl         2023 country databases: read_database, load_database, database_drivers (§3.10)
 │   ├── emissions.jl        emission coefficients, carbon tax, emission ceiling (§3.9)
+│   ├── powerlink.jl        power-link options: contracted trade, power investment, input coefficients, technology mix (§3.11)
 │   ├── variables.jl        all JuMP variables (containers, start values, bounds)
 │   ├── eq_production.jl    3.1, 3.2         eq_income.jl     3.3
 │   ├── eq_demand.jl        3.4              eq_trade.jl      3.5
@@ -230,9 +252,10 @@ MANAGE-WB.jl/
 ├── data/                   DZA/ and GHA/ bridge files + projections (CSV); templates/ (the GTAP-Power bridge);
 │                           <iso3>_2023_<family>/ and registry.csv (git-ignored, from the CGE-SAMs pipeline)
 ├── tools/                  build_gdx.sh, gdx2csv.sh, gtap_to_bridge.jl (GTAP 9 bridges), gtap_emissions.jl
-├── test/                   runtests.jl (see Section 6), solve_and_ceiling.jl, data/gha_2023_gtap12/
-├── examples/               00_load_data.jl … 06_carbon_tax.jl
-└── docs/                   equations.md (GAMS ↔ Julia equation map), simulator_adapter_prompt.md
+├── test/                   runtests.jl (see Section 6), solve_and_ceiling.jl, power_link.jl, master_reference.jl,
+│                           data/gha_2023_gtap12/, data/master_reference.csv, data/power_split_gha.csv
+├── examples/               00_load_data.jl … 07_power_link.jl
+└── docs/                   equations.md (GAMS ↔ Julia equation map), power-link.md, simulator_adapter_prompt.md
 ```
 
 Design rules:
@@ -287,6 +310,10 @@ savings negative for DZA); `debt` account: `g→debt` new borrowing, `debt→g` 
 6. A 50% tariff cut solves (PATH and Ipopt), imports of taxed goods rise, tariff revenue falls.
 7. Baseline: 3-period run hits the GDP targets (|rGDP − target| < 1e-6) with `chiL` endogenous;
    a policy run with `chiL` fixed reproduces the baseline when the shock is empty.
+8. Power link (`test/power_link.jl`): with every option off, a fixed set of runs agrees with
+   aggregates written by master's code (`test/data/master_reference.csv`). With each option on,
+   the benchmark replicates the model without it and Walras and homogeneity hold. One shock per
+   option has a stated sign and rough size.
 
 ## 7. Roadmap
 
@@ -303,6 +330,7 @@ savings negative for DZA); `debt` account: `g→debt` new borrowing, `debt→g` 
 - [x] Phase 9 — 2023 country databases (branch `country-databases`): `src/database.jl`, CGE-SAMs exporter `R/11_export_manage.R`, 169 databases, batch check `validation/manage_export_check/` in the pipeline (all 169 solve the benchmark with real GDP ≤ 1e-6, a 50 % tariff cut and a two-year baseline; a 30 USD/t carbon tax solves for 168); `run_dynamic!` gains `on_period`, `abort`, `solve_opts` and accepts a cached `chil` path as `baseline` (for embedding in the National Policy Simulator).
 - [x] Phase 10 — Solve and ceiling fixes from the simulator integration (branch `fix/solve-and-ceiling`): the emission cap is a ceiling, `ghgtarget − emighg ⟂ temid0 ≥ 0` (`ceiling_mode = :cap`, default; `:equality` keeps the GAMS `emiGHG.fx`), with `set_ghg_ceiling!` and a price floor; `run_dynamic!` accepts ALMOST_LOCALLY_SOLVED like `solve!` and records each year's status in `summary.status`; `solve!`'s `time_limit` is a budget for the whole call, continuation included (GHA 2011 at 30 USD/t with a 10 s limit: 10.2 s, was 54 s); tests in `test/solve_and_ceiling.jl`.
 - [x] Phase 11 — Activity TFP applied once (branch `fix/tfp-top-nest`): `lama` is the top nest's Hicks-neutral shifter (χFA[f-top,a]) instead of a factor on every lower nest; `add_ces_tree!(...; toplam)` carries the GAMS `fpTop` terms of (1)/(2). On DZA 2017 a uniform `lama = 1.05` raises static real GDP 8.4 % (Hulten's first order 7.2 %); baselines are unchanged (`lama = 1` there). Test "activity TFP lama".
+- [x] Phase 12 — Power link (branch `claude/power-link-cced50`, §3.11, `docs/power-link.md`): `PowerLink` options for a power-system model (contracted electricity trade, power investment with three financing closures, input coefficients by year, the `fixPowerMix` port with a technology split at load time and the `PowerMix` loader), all off by default. With the options off, results equal master's (test "power link off = master"). On Ghana 2023 with trade fixed, a 5 % cost rise moves the electricity price 5.05 % and supply −2.0 % (free trade: exports −16 %). `examples/07_power_link.jl` runs a dry spell through all four options.
 
 ## 7b. Findings from the DZA runs
 
@@ -352,6 +380,18 @@ savings negative for DZA); `debt` account: `g→debt` new borrowing, `debt→g` 
   scaled by gas to the CAIT 2021 inventory (EDGAR where CAIT lacks the country). MFMod growth is
   the 2022 vintage shipped with the GAMS model (missing years default to 2 %).
 - `t-stx` is treated as an agent-uniform Armington sales tax (that is how it enters the DZA SAM).
+- Power link (§3.11, 2026-11-13). Contracted trade makes the commodity homogeneous and values trade
+  at the domestic price. The first version kept the finite Armington and CET with endogenous world
+  prices; it was dropped because large volume changes moved the border price along the CET or
+  Armington curve (Ghana: imports ×17 cut the import price to 0.36). Fixed contract prices were not
+  built: they need someone to take the gap. Power investment adds to the one capital stock in full,
+  and foreign financing creates no future liability. Under the default fiscal closure, government
+  financing has the same real effects as financing from saving. Input coefficients act as χFA
+  on leaves; inputs absent from the SAM column cannot be introduced. The technology split uses
+  GTAP-Power labels so that the template's rows apply; the elasticity between technologies is the
+  template's `sigmas0 = 5` for `c-ely`. Mozambique's electricity price hardly moves under any of
+  this: its aluminium smelter buys 59 % of the electricity, with electricity at 90 % of its cost
+  in the SAM.
 
 ## 9. Deferred features (not part of the essential model)
 
@@ -361,7 +401,8 @@ land-use-change emissions and the land-cover module, MACC, emission-tax revenue 
 climate-change damages and IEC damages;
 fiscal-responsibility rule (221-223); alternative foreign-savings closures (195-200); air pollution;
 sensitivity (LHS) and stochastic (Monte Carlo) drivers; SAM estimation (`SAMest.gms`); the GUI;
-CCDR shock templates; power-mix targeting; energy-efficiency projections; for the 2023 databases,
-a GTAP-Power split of electricity (Ember shares are in the pipeline). The 133-sector EMERGING
+CCDR shock templates (power-mix targeting is ported, §3.11); energy-efficiency projections; for the
+2023 databases, a GTAP-Power split of electricity in the pipeline itself (Ember shares are there;
+`split_activity` splits at load time from a power model's technology table instead). The 133-sector EMERGING
 family (`hybrid133`) was decided against (2026-10-06): it would need template rows for the
 EMERGING sectors.
