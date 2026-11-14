@@ -459,6 +459,33 @@ price target, as GAMS does, or with coefficients by technology (option 3 with
 `coef = techs`). The latter needs costs by technology, which `power_to_cge` does not carry: it
 would need items `cost.<item>.<tech>`.
 
+**Use the mix with the price target.** The end-to-end run (`phase-3-macro-link.md` §8) found two
+ways the mix alone misleads:
+
+- **The largest technology's share is the residual.** Where hydro is the largest producer, a dry
+  year's lower hydro share is reached by raising the other technologies' productivity. Supply
+  then rises in a dry year: by 2.2 % in Mozambique. With the price target, hydro's productivity
+  carries the price, which then follows the cost index exactly.
+- **Shares in base-year values overweight technologies whose utilisation rises.** A MWh carries
+  its technology's base-year output value per MWh, `x0[a, c-ely] / gen0[a]`, which includes the
+  plant's capacity charge. A plant that ran little in the base year carries a high value per MWh.
+  Zambia's coal plant ran at about a third of capacity in 2023, so a coal MWh carries 4.4 times
+  a hydro MWh in the bridge's table. When coal generation rises 4.3-fold by 2030 in the power
+  reference, coal's share of supply goes from 18 % to 48 % and `lama[a-coalbl]` rises to 1.355.
+  This productivity gain is the higher utilisation: more output per unit of plant. On its own it
+  lowers Zambia's reference electricity price 6.9 % below the baseline without the mix, against
+  the power model's rising cost of supply. The price target removes the level effect. The
+  composition still leans towards the technologies whose utilisation rises, through the table's
+  capacity charges per MWh.
+
+**With trade fixed, a price target can have no solution.** Contracted imports must stay below
+domestic use (`xd = xat − xm ≥ 0`). In Mozambique (`gtap12`), the price target with trade and the
+mix fails in 2025 (`ITERATION_LIMIT` after the continuation). A price index of only 1.0054 shuts
+the smelter: domestic use of electricity falls from 3.02 to 1.36 model units, below the contracted
+imports of 1.64. Mixes without the price target, and the price target without trade, solve. This
+is Mozambique's SAM (section 1), not the closure. Until the revaluation, do not combine the trade
+option with a price target there.
+
 ### The `PowerMix` sheet
 
 `power_mix(b; scen = "bas")` reads a bridge file's `PowerMix` sheet (rows (scenario, activity |
@@ -553,4 +580,5 @@ technologies' own use of electricity appears under `a-<tech>`. The bridge should
 - **Contract prices.** Trade is valued at the domestic price (section 1).
 - **NLP mode.** The mix and price targets need MCP; Ipopt users rebuild after changing them.
 - **Mozambique.** The non-response of its electricity price comes from its SAM (the smelter's 90 %
-  electricity cost share), not from the link.
+  electricity cost share), not from the link. With trade fixed, a price target there has no
+  solution (section 4).
