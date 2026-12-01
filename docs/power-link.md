@@ -80,7 +80,7 @@ in `power_to_cge`).
 Weighed against it:
 
 1. **Volumes fixed, the finite Armington and CET kept, the world prices endogenous** (the first
-   version on this branch). The benchmark replicates, and a scenario with the reference's volumes
+   version of the power link). The benchmark replicates, and a scenario with the reference's volumes
    reproduces a reference run without the option. But the world price then moves along the CET and
    the Armington curve. On Ghana 2023 (σ = ω = 2.8 for `c-ely`), doubling exports raised the export
    price by 25 %. Imports up from a small base (×17) cut the import price to 0.36 of the benchmark:

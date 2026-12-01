@@ -23,7 +23,7 @@ The 2023 databases sit in the git-ignored `data/<iso3>_2023_<family>/`; the expo
 | you supply | one Excel bridge file in the GAMS MANAGE-WB layout | a folder of CSVs exported by the CGE-SAMs pipeline |
 | first call | `read_bridge(path)` → `calibrate(b; pop)` | `load_database(dir)` (= `read_database` + `calibrate` + emissions) |
 | drivers | `drivers_from_bridge(b, C, unpop; lastyear)` | `database_drivers(dir, C; lastyear)` |
-| emissions | `calibrate_emissions!(C, b; data, inventory)`, GTAP 9 alias table | inside `load_database`, empty alias table (`database.jl:200-202`) |
+| emissions | `calibrate_emissions!(C, b; data, inventory)`, GTAP 9 alias table | inside `load_database`, empty alias table (`database.jl:204-206`) |
 | shipped | `data/DZA/` (Algeria 2017, GTAP 11c Power, the reference), `data/GHA/` (Ghana 2011, GTAP 9) | `data/<iso3>_2023_<family>/` (167), `test/data/gha_2023_gtap12/` |
 | called by | `test/runtests.jl`, `examples/00`–`06` | the tests, the pipeline's `check_manage.jl`, the EPS app (`CGE-intelligence/src/models/ManageCGE.jl`) |
 
@@ -156,14 +156,14 @@ databases) and `lulucf`/`bunkerfuels` are excluded (`emissions.jl:105-116`).
 year (`export:274`), from `MFMODgdp.gdx` shipped with the GAMS model (the 2022 vintage, per the
 exporter's caveat **(unverified)**). 154 files run
 to 2100, 6 stop at 2024, 7 databases have none (CUB ESH PRI PRK SHN TKM TWN). Any year missing
-gets `default_growth = 2.0` (`database.jl:213-221`).
+gets `default_growth = 2.0` (`database.jl:217-225`).
 
 ### 2.7 `population.csv`
 
 `cohort,year,pop_thousands`, cohorts `PLT15 P1564 P65UP`, base year to 2100 (UN, `unPop.gdx`).
 The base-year sum over cohorts (a `PTOTL` row would be skipped) × 1000 is `calibrate`'s `pop`
 (`database.jl:180-185`), times `pscale = 0.001`, so household population is in thousands.
-`P1564` drives labour supply and the cohort sum household population (`database.jl:222-232`).
+`P1564` drives labour supply and the cohort sum household population (`database.jl:226-236`).
 
 ### 2.8 `summary.json`
 
@@ -305,12 +305,12 @@ the deficit is financed through `i×g`, which the savings–investment identity 
 | one `g-`, one `w-`, at least one `i-` account | error (`sam.jl:149-159`) |
 | exactly one capital factor (set `cap`) | warning; with none, `calibrate` fails at `S.cap[1]` (`calibration.jl:469`) |
 | exports ≤ supply per commodity | error `exports exceed supply` (`calibration.jl:243`) |
-| Armington demand only for commodities with domestic supply or imports | error (`eq_trade.jl:38`) |
+| Armington demand only for commodities with domestic supply or imports | error (`eq_trade.jl:46`) |
 | every positive input of an activity reachable from `f-top` in `pnest`; every commodity a final demander buys in `mapKNestShr` | error `leaf … is not connected` (`calibration.jl:101`) |
 | quantity cells ≥ 0 (make, intermediate and final use, factors, trade) | non-positive leaves are skipped (`:272-302`), so the benchmark does not replicate |
 | a `t-` account is `t-<factor>` or typed in `maptax` | warning and ignored by the tax equations (`sam.jl:173`); its revenue then has no counterpart in the model **(consequence unverified)** |
 | `params.csv` overrides every Algeria-specific scalar (`baseyear inscale capoutrate0 depr0 debt*`) | silent: Algeria's base year 2017, K/Y 2.62, per-activity `actPar` depreciation, debt stocks and interest rates apply |
-| `population.csv` covers every year from the base year to `lastyear`, or is absent | a missing year reads as 1.0 against levels in thousands (`database.jl:226-227`): labour and population collapse |
+| `population.csv` covers every year from the base year to `lastyear`, or is absent | a missing year reads as 1.0 against levels in thousands (`database.jl:230-231`): labour and population collapse |
 
 The MANAGE export has **no value-added floor** (the SDCGE and CGE exporters have one): a
 sector's value added is GTAP's, however small.
@@ -410,7 +410,7 @@ a free tax (GAMS `emiGHG.fx`, `:280-302`). The cap needs the MCP formulation.
 `database_drivers(dir, C; lastyear, default_growth = 2.0)` returns `Drivers(years, gdp_growth,
 pop_wa, pop_tot)` (`dynamics.jl:13-18`). The grid is annual: the base year (2023) is the
 benchmark, not solved, and `years = 2024:lastyear`; the README and the EPS app run to 2035
-(12 solves), `check_manage.jl` to 2025. Between years `update_period!` (`dynamics.jl:56-96`):
+(12 solves), `check_manage.jl` to 2025. Between years `update_period!` (`dynamics.jl:56-97`):
 
 | driver | update |
 |---|---|
@@ -421,21 +421,21 @@ benchmark, not solved, and `years = 2024:lastyear`; the README and the EPS app r
 | debt service | from the debt stocks: zero in every database |
 
 **Labour productivity is derived, not supplied.** In a baseline (`run_dynamic!` without
-`baseline`) real GDP is fixed to the target and `chil` is free (`eq_macro.jl:29`); `1 + chil`
+`baseline`) real GDP is fixed to the target and `chil` is free (`eq_macro.jl:35`); `1 + chil`
 multiplies every labour input of every activity (`eq_production.jl:17-22`), so `chil` absorbs the
 growth that capital and working-age labour do not explain. A scenario fixes `chil` to that path
 (the `DynResult` or its cached `Dict`) and GDP is endogenous. Government and investment real demand
 keep their benchmark shares of real GDP; foreign saving keeps its share of nominal GDP
-(`eq_macro.jl:16, 24-27`). The steady-state capital of §2.2 keeps `chil` near balanced growth: by
+(`eq_macro.jl:20-22, 30-33`). The steady-state capital of §2.2 keeps `chil` near balanced growth: by
 2035 below zero in 10 of 167 baselines, against 56 of 168 with GTAP's VKB and VDEP (`export:238-247`).
 
 **Time budget and statuses.** `solve!(M; time_limit = 3600, max_steps = 32)` treats `time_limit`
 as the budget of the whole call, continuation included; the continuation steps the fixed
 variables, and since `f1e8563` any bound the last solution violates (a rising carbon-price
-floor), from the last solution (`model.jl:192-252`). `run_dynamic!` passes `solve_opts` to every
+floor), from the last solution (`model.jl:220-280`). `run_dynamic!` passes `solve_opts` to every
 year (the EPS app: 60 s). `LOCALLY_SOLVED`, `OPTIMAL` and `ALMOST_LOCALLY_SOLVED` (Ipopt only)
-count as solved (`model.jl:255`); any other status, `TIME_LIMIT` included, raises `year Y: solve
-failed with status X` (`dynamics.jl:137`). `summary.status` records each year, `BENCHMARK` for
+count as solved (`model.jl:283`); any other status, `TIME_LIMIT` included, raises `year Y: solve
+failed with status X` (`dynamics.jl:138`). `summary.status` records each year, `BENCHMARK` for
 the base year (`:130`).
 
 ## 10. Building or checking a database

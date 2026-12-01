@@ -1,11 +1,11 @@
 # Prompt: add MANAGE-WB as a fourth model to the National Policy Simulator
 
-*For an agent working in `~/Documents/web-projects/CGE-intelligence`. Written 2026-10-04.*
+*For an agent working in `~/Documents/web-projects/CGE-intelligence`. Written 2026-10-04. Done: the adapter is `src/models/ManageCGE.jl` there; the text below is kept as the record of the task, so its "still" and "today" refer to 2026-10-04.*
 
 ---
 
 Add the World Bank MANAGE model (Julia package `MANAGE`, repo `~/Documents/Julia/MANAGE-WB.jl`,
-branch `country-databases`) to the National Policy Simulator as a fourth model, model id
+branch `master`) to the National Policy Simulator as a fourth model, model id
 `manage`, next to `static` (CGE), `dynamic` (SDCGE) and `climate` (CDCGE). Follow
 `docs/adding-a-model.md` and the contract in `src/models/Common.jl`; use `src/models/ClimateCGE.jl`
 and `src/models/DynamicCGE.jl` as worked examples. Do not modify `MANAGE-WB.jl` or the data pipeline
@@ -23,8 +23,8 @@ damages, adaptation or human-development module (CDCGE keeps those).
 
 ## Databases
 
-`~/Documents/Julia/MANAGE-WB.jl/data/registry.csv`: 169 databases, base year 2023, families
-`gtap12` (144 countries) and `hybrid` (25 economies GTAP 12 has only inside composites: EMERGING 2023
+`~/Documents/Julia/MANAGE-WB.jl/data/registry.csv`: 167 databases, base year 2023, families
+`gtap12` (142 countries) and `hybrid` (25 economies GTAP 12 has only inside composites: EMERGING 2023
 levels × GTAP 12 structure). Columns: `id` (`<iso3>_2023_<family>`), `model` (`manage`), `family`,
 `label`, `country`, `base_year`, `currency` (the model unit: "billion USD", or "100 million USD" etc.
 for small economies), `inscale`, `path` (a directory, `data/<id>`), `loader` (`manage_db`),
@@ -41,7 +41,7 @@ the platform (`gtap12`, `hybrid`, `hybrid133`) is a separate task — coordinate
 Validation: `~/Documents/Data/CGE/validation/manage_export_check/manage_results_2023.csv`
 (one row per database: load, square build, benchmark residual, PATH benchmark solve and
 replication — `bench_rgdp_dev` is the real-GDP deviation —, a 50 % tariff cut, a 30 USD/t carbon tax
-and a two-year baseline). Result of the 2026-10-04 run: all 169 solve the benchmark with real GDP
+and a two-year baseline). Result of the 2026-10-04 run (169 databases then; Afghanistan's and Kyrgyzstan's GTAP 12 databases have since been dropped): all 169 solve the benchmark with real GDP
 reproduced to ≤ 1e-6, the tariff cut and the baseline; the carbon tax solves for 168 (Cape Verde
 hits the iteration limit). Extend `scripts/import_validation.jl` to write `data/validation/manage.csv`
 (`converged` = `bench_status == LOCALLY_SOLVED` and `bench_rgdp_dev < 1e-4`; `dyn_ok` =
