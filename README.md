@@ -95,6 +95,8 @@ limits to every year of a dynamic run.
 
 ## Country databases (2023)
 
+**Getting the country databases.** The databases in `data/` (one folder per `<iso3>_<year>_<family>`, listed in `data/registry.csv`) are not in git. The AEI Labs pipeline `AEILabs/CGE-SAMs` builds them (`R/11_export_manage.R`), and they are shared as `MANAGE-WB.jl-data.zip` in `1-model-databases/` of the AEI Labs Drive folder [`CGE-Stack`](https://drive.google.com/drive/folders/1bJ7Btiz4w0Tjd6_7Yc7BHUeTwWZHw5S3): unzip it in this repository's root. The Economic Policy Simulator (`AEILabs/NationalPolicyPlatform`) finds this repository at `<root>/Julia/MANAGE-WB.jl` next to `<root>/web-projects/CGE-intelligence`, or at `$EPS_MANAGE_DIR`.
+
 The CGE-SAMs pipeline (`~/Documents/Data/CGE`, `R/11_export_manage.R`) exports a database for
 142 GTAP 12 countries (all but Haiti, Kyrgyzstan and Afghanistan, whose GTAP 12 data are wrong
 for them; `excluded_iso3` in the pipeline) and for 25 economies GTAP 12 has only inside composite regions
