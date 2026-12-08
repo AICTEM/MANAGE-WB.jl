@@ -62,7 +62,8 @@ function update_period!(M::MModel, st::DynState, D::Drivers, ynew::Int)
     kuse = [(a, val(V(M, :xfac, (cap, a)))) for a in S.a if haskey(C.xfac0, (cap, a))]
     depr = sum(C.depra[a] * k for (a, k) in kuse) / sum(k for (_, k) in kuse)
     prodinv = val(V(M, :xfd, S.inv)) + C.phipcinv * sum(val(V(M, :xfd, g)) for g in S.ginv if hasv(M, :xfd, g); init = 0.0)
-    haspowerinv(M) && (prodinv += JuMP.value(start_value, power_investment_real(M)))     # PowerLink(investment)
+    haspowerinv(M) && M.power.capital &&                                                  # PowerLink(investment)
+        (prodinv += JuMP.value(start_value, power_investment_real(M)))
     setfix!(V(M, :kstock), (1 - depr) * val(V(M, :kstock)) + prodinv)
     # labour supply shifters grow with the working-age population; household population with total
     gwa = D.pop_wa[ynew] / D.pop_wa[yold]; gtot = D.pop_tot[ynew] / D.pop_tot[yold]

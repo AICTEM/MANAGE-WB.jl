@@ -114,6 +114,12 @@ end
     dk = sim.summary.kstock[end] - bau.summary.kstock[end]
     @test 0.9 < dk / (0.01 * Cp.gdp0) < 1.3
     @test all(abs.(sim.summary.walras) .< 1e-6)
+    # ... and with capital = false it is spending only: the stock hardly moves
+    sim0 = run_dynamic!(build_model(Cp; power = PowerLink(investment = :foreign, capital = false)), D; scenario = "inv0",
+                        baseline = bau, verbose = false,
+                        shock! = (M, y) -> set_power_investment!(M, y == 2024 ? vol : Dict{String, Float64}()))
+    @test abs(sim0.summary.kstock[end] - bau.summary.kstock[end]) < 0.2 * (0.01 * Cp.gdp0)
+    @test all(abs.(sim0.summary.walras) .< 1e-6)
 end
 
 @testset "power link 3: input requirement indices" begin

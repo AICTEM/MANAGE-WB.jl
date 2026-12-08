@@ -8,7 +8,7 @@ const PATH_COURTESY_LICENSE = "1259252040&Courtesy&&&USR&GEN2035&5_1_2026&1000&P
 
 """
     PowerLink(; trade = String[], investment = :none, invcomm = ["c-cns", "c-eeq", "c-ome"],
-              coef = String[], mix = "")
+              capital = true, coef = String[], mix = "")
 
 Power-link options for `build_model(C; power = PowerLink(...))`, all off by default:
 
@@ -17,7 +17,8 @@ Power-link options for `build_model(C; power = PowerLink(...))`, all off by defa
   endogenous, equal to the domestic price before trade taxes.
 * `investment`: `:savings`, `:foreign` or `:government` adds an exogenous investment demand
   `xapow[i]` for the commodities `invcomm` (`set_power_investment!`) financed that way
-  (`set_power_finance!`); `:none` leaves it out.
+  (`set_power_finance!`); `:none` leaves it out. `capital = false` keeps the investment out of the
+  capital stock: it is spending only, its returns modelled elsewhere.
 * `coef`: activities whose inputs get requirement indices `coefa[(input, a)]` (`set_input_coefs!`).
 * `mix`: a commodity with several producers whose shares (`set_power_mix!`) and supply price
   (`set_power_price!`) can be targeted through the producers' `lama`.
@@ -26,6 +27,7 @@ Base.@kwdef struct PowerLink
     trade::Vector{String} = String[]
     investment::Symbol = :none
     invcomm::Vector{String} = ["c-cns", "c-eeq", "c-ome"]
+    capital::Bool = true
     coef::Vector{String} = String[]
     mix::String = ""
 end

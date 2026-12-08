@@ -12,7 +12,8 @@
 # 2. investment  an exogenous investment demand by commodity `xapow` (volumes at base-year purchaser
 #                prices) in the Armington demand, GDP, the savings-investment balance and the capital
 #                stock, financed from domestic private saving, foreign saving or the government
-#                budget (`phipowf`, `phipowg`).
+#                budget (`phipowf`, `phipowg`). With `capital = false` it stays out of the capital stock:
+#                spending only, its returns modelled elsewhere.
 # 3. coef        input requirement indices `coefa[n,a]` on every input of an activity: the activity
 #                needs `coefa` times as much of input n for the same service, whose price is
 #                `P_n·coefa` (`add_ces_tree!`'s REQ). In Leontief and CES nests that is GAMS

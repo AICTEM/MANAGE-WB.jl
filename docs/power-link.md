@@ -195,6 +195,10 @@ The investment adds to the economy's one capital stock in full (not scaled by `p
 GAMS applies to government investment). The electricity activity draws its capital from that
 stock, and with option 3 it needs more of it.
 
+`PowerLink(capital = false)` leaves `Rpow` out of `update_period!`: the investment is spending
+only, and its returns are modelled elsewhere (by productivity or price shocks for what it builds).
+The default, `true`, is the stock equation above.
+
 ### Closures (`set_power_finance!(M, fin)`, or the `investment` argument at build)
 
 | `fin` | `phipowg` | `phipowf` | Effect |
@@ -253,7 +257,8 @@ homogeneity hold. An investment of 1 % of GDP, 60 % traded, gives the following:
   fifth of it, and real GDP rises.
 - `:government`: the balance falls by 94 % of the outlay. Real results equal `:savings`.
 - `:government` with `govbal_target`: the direct tax rises, and private investment falls less.
-- Foreign-financed investment in 2024 raises the 2025 capital stock by 0.9 to 1.3 times its value.
+- Foreign-financed investment in 2024 raises the 2025 capital stock by 0.9 to 1.3 times its value;
+  with `capital = false`, by less than a fifth of it.
 
 ### Not done
 
