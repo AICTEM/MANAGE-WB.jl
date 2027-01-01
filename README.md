@@ -162,3 +162,7 @@ julia --project=. tools/gtap_emissions.jl DZA XNF   # Algeria: GTAP 9 proxy regi
   changed with `setfix!`, so the model is built once and re-solved in place.
 - Levels are read with `level(M, :name, key)`; solutions are copied into the start values after
   each solve.
+
+## Licence
+
+[GNU General Public License v3.0](LICENSE). The model is a translation of the World Bank's [MANAGE-WB](https://github.com/worldbank/MANAGE-WB), which is under the MIT licence; its copyright notice is in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). The licence does not cover third-party data: the datasets derived from GTAP and other sources remain subject to the terms of those sources.
